@@ -1,432 +1,409 @@
+import { URL } from 'node:url';
 import Config from '../config/config.js';
 import { getMailTransporter } from '../config/mail.js';
+import logger from '../config/logger.js';
+import { ApiError } from '../utils/ApiError.js';
+
+const escapeHtml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const cleanText = (value, fallback = '') =>
+  String(value ?? fallback)
+    .replace(/\0/g, '')
+    .trim();
+
+const isValidEmail = (email) =>
+  typeof email === 'string' &&
+  email.length <= 254 &&
+  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) &&
+  !/[\r\n]/.test(email);
+
+const assertWebUrl = (value, fieldName) => {
+  let url;
+  try {
+    url = new URL(String(value));
+  } catch {
+    throw new ApiError(400, `${fieldName} must be a valid absolute URL`);
+  }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+    throw new ApiError(400, `${fieldName} must use HTTP or HTTPS`);
+  }
+  return url.toString();
+};
+
+const assertAmount = (value, fieldName = 'Amount') => {
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || amount < 0) {
+    throw new ApiError(400, `${fieldName} must be a valid non-negative amount`);
+  }
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 2,
+  }).format(amount);
+};
+
+const formatDate = (value) => {
+  if (!value) return 'Not provided';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) throw new ApiError(400, 'Date must be valid');
+  return date.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+};
 
 export class MailService {
-  constructor() {
-    this.hasSmtp = Boolean(Config.smtp_host && Config.smtp_user && Config.smtp_pass);
-    this.brandName = 'Zayka Eats';
-    this.brandColor = '#FF8A26';
-    this.supportEmail = Config.smtp_user || 'support@zaykaeats.com';
+  constructor({ transporterProvider = getMailTransporter, mailLogger = logger } = {}) {
+    this.transporterProvider = transporterProvider;
+    this.mailLogger = mailLogger;
+    this.brandName = Config.smtp_from_name || 'PGPilot';
+    this.brandColor = '#2563EB';
+    this.supportEmail = Config.smtp_support_email || Config.smtp_from_email;
   }
 
-  /**
-   * Helper to format consistent, beautiful Zayka Eats responsive HTML email template
-   */
-  _buildEmailTemplate({ title, subtitle, contentHtml }) {
-    const year = new Date().getFullYear();
-    const appUrl = Config.frontend_url || 'http://localhost:5173';
-
-    return `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>${title}</title>
-      </head>
-      <body style="margin: 0; padding: 0; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b;">
-        <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f1f5f9; padding: 32px 16px;">
-          <tr>
-            <td align="center">
-              <table width="100%" cellpadding="0" cellspacing="0" style="max-width: 580px; background-color: #ffffff; border-radius: 20px; overflow: hidden; box-shadow: 0 4px 14px rgba(0,0,0,0.06); border: 1px solid #e2e8f0;">
-                
-                <!-- Brand Header -->
-                <tr>
-                  <td style="background: linear-gradient(135deg, #18181b 0%, #27272a 100%); padding: 28px 32px; text-align: center;">
-                    <table align="center" cellpadding="0" cellspacing="0">
-                      <tr>
-                        <td style="vertical-align: middle;">
-                          <div style="display: inline-block; width: 44px; height: 44px; line-height: 44px; background: #FF8A26; color: #ffffff; font-size: 24px; font-weight: 900; border-radius: 12px; text-align: center; box-shadow: 0 4px 10px rgba(255,138,38,0.4);">
-                            Z
-                          </div>
-                        </td>
-                        <td style="vertical-align: middle; padding-left: 12px; text-align: left;">
-                          <span style="font-size: 22px; font-weight: 900; color: #ffffff; letter-spacing: -0.5px; display: block;">
-                            Zayka<span style="color: #FF8A26;">Eats</span>
-                          </span>
-                          <span style="font-size: 10px; font-weight: 700; color: #a1a1aa; letter-spacing: 1.5px; text-transform: uppercase; display: block;">
-                            Fresh &bull; Hot &bull; Fast Delivery
-                          </span>
-                        </td>
-                      </tr>
-                    </table>
-                  </td>
-                </tr>
-
-                <!-- Content Area -->
-                <tr>
-                  <td style="padding: 36px 32px 28px 32px;">
-                    <h1 style="margin: 0 0 6px 0; font-size: 22px; font-weight: 800; color: #0f172a; text-align: center; letter-spacing: -0.3px;">
-                      ${title}
-                    </h1>
-                    ${
-                      subtitle
-                        ? `<p style="margin: 0 0 24px 0; font-size: 14px; color: #64748b; text-align: center;">${subtitle}</p>`
-                        : '<div style="margin-bottom: 24px;"></div>'
-                    }
-
-                    ${contentHtml}
-
-                    <div style="margin-top: 32px; padding-top: 20px; border-top: 1px solid #f1f5f9; text-align: left;">
-                      <p style="margin: 0; font-size: 13px; color: #475569; line-height: 1.6;">
-                        Warm regards,<br>
-                        <strong>The Zayka Eats Team 🍽️</strong>
-                      </p>
-                    </div>
-                  </td>
-                </tr>
-
-                <!-- Brand Footer -->
-                <tr>
-                  <td style="background-color: #fafafa; border-top: 1px solid #f1f5f9; padding: 24px 32px; text-align: center;">
-                    <p style="margin: 0 0 8px 0; font-size: 12px; color: #64748b;">
-                      Need help? Reach out anytime at <a href="mailto:${this.supportEmail}" style="color: #FF8A26; font-weight: 600; text-decoration: none;">${this.supportEmail}</a>
-                    </p>
-                    <p style="margin: 0 0 12px 0; font-size: 11px; color: #94a3b8;">
-                      Flavors of India, delivered fresh to your doorsteps.
-                    </p>
-                    <p style="margin: 0; font-size: 11px; color: #cbd5e1;">
-                      &copy; ${year} <a href="${appUrl}" style="color: #94a3b8; text-decoration: none;">Zayka Eats</a> Technologies Pvt Ltd. All rights reserved.
-                    </p>
-                  </td>
-                </tr>
-
-              </table>
-            </td>
-          </tr>
-        </table>
-      </body>
-      </html>
-    `;
-  }
-
-  /**
-   * Log simulated email to console in development environment
-   */
-  logSimulatedMail({ to, subject, text }) {
-    console.log('\n' + '═'.repeat(65));
-    console.log(` 📧 [ZAYKA EATS - SIMULATED EMAIL DISPATCH]`);
-    console.log('═'.repeat(65));
-    console.log(` To      : ${to}`);
-    console.log(` Subject : ${subject}`);
-    console.log('─'.repeat(65));
-    console.log(text);
-    console.log('═'.repeat(65) + '\n');
-  }
-
-  /**
-   * Base transport method with production resilience & dev fallback
-   */
-  async sendMail({ to, subject, text, html }) {
-    const transporter = getMailTransporter();
-
-    if (transporter && this.hasSmtp) {
-      try {
-        const info = await transporter.sendMail({
-          from: `"Zayka Eats" <${Config.smtp_user}>`,
-          to,
-          subject,
-          text,
-          html: html || `<p>${text}</p>`,
-        });
-        return { success: true, messageId: info.messageId, simulated: false };
-      } catch (error) {
-        console.error(`[Zayka Eats MailService Error] Failed to send email to ${to}:`, error.message);
-        if (Config.env === 'production') {
-          throw error;
-        }
-        // In development/test, log simulated email rather than crashing the flow
-        this.logSimulatedMail({ to, subject, text });
-        return { success: true, simulated: true, error: error.message };
-      }
+  _frontendUrl(pathname) {
+    if (!Config.frontend_url) {
+      throw new ApiError(503, 'FRONTEND_URL is required to generate account links');
     }
-
-    // Fallback development mode: Log email content to console so admin/dev can click links / read OTP
-    this.logSimulatedMail({ to, subject, text });
-    return { success: true, simulated: true };
+    let baseUrl;
+    try {
+      baseUrl = new URL(Config.frontend_url);
+    } catch {
+      throw new ApiError(500, 'FRONTEND_URL must be a valid absolute URL');
+    }
+    if (!['http:', 'https:'].includes(baseUrl.protocol) || baseUrl.username || baseUrl.password) {
+      throw new ApiError(500, 'FRONTEND_URL must use HTTP or HTTPS');
+    }
+    return new URL(pathname, baseUrl).toString();
   }
 
-  /**
-   * 1. Register OTP Email
-   */
-  SendRegisterMail(email, otp, fullName = 'Foodie') {
-    const title = 'Verify Your Zayka Eats Account';
-    const subtitle = 'One last step before you start enjoying delicious meals';
-    const text = `Hello ${fullName},\n\nWelcome to Zayka Eats! 🍽️\n\nYour account verification code is: ${otp}\n\nThis OTP will expire in 10 minutes.\nIf you did not request this code, you can safely ignore this email.\n\nHappy Dining,\nThe Zayka Eats Team`;
-
-    const contentHtml = `
-      <p style="font-size: 15px; line-height: 1.6; color: #334155; margin: 0 0 16px 0;">
-        Hello <strong>${fullName}</strong>,
-      </p>
-      <p style="font-size: 14px; line-height: 1.6; color: #475569; margin: 0 0 24px 0;">
-        Thank you for joining <strong>Zayka Eats</strong>! Please enter the 6-digit verification code below to verify your email address and activate your account:
-      </p>
-
-      <div style="margin: 28px 0; text-align: center;">
-        <div style="display: inline-block; background-color: #fff7ed; border: 2px dashed #FF8A26; border-radius: 16px; padding: 16px 36px;">
-          <span style="font-size: 34px; font-weight: 900; letter-spacing: 8px; color: #FF8A26; font-family: monospace;">
-            ${otp}
-          </span>
-        </div>
-        <p style="margin: 10px 0 0 0; font-size: 12px; color: #94a3b8;">
-          ⏳ Valid for <strong>10 minutes</strong> only
-        </p>
-      </div>
-
-      <div style="background-color: #f8fafc; border-radius: 12px; padding: 14px 18px; margin: 24px 0; border: 1px solid #e2e8f0;">
-        <p style="margin: 0; font-size: 12px; color: #64748b; line-height: 1.5;">
-          <strong>Security Tip:</strong> Never share this OTP with anyone, including Zayka Eats support representatives or delivery partners.
-        </p>
-      </div>
-    `;
-
-    const html = this._buildEmailTemplate({ title, subtitle, contentHtml });
-    return this.sendMail({
-      to: email,
-      subject: `[${otp}] Verify Your Zayka Eats Account`,
-      text,
-      html,
-    });
+  _button(label, url) {
+    return `<p style="margin:28px 0;text-align:center"><a href="${escapeHtml(url)}" style="display:inline-block;background:${this.brandColor};color:#fff;padding:13px 24px;border-radius:8px;text-decoration:none;font-weight:700">${escapeHtml(label)}</a></p>`;
   }
 
-  /**
-   * 2. Resend Register OTP Email
-   */
-  SendAgainRegisterMail(email, otp, fullName) {
-    return this.SendRegisterMail(email, otp, fullName);
-  }
-
-  /**
-   * 3. Password Reset Email
-   */
-  SendPasswordResetMail(email, resetUrl, fullName = 'Foodie') {
-    const title = 'Reset Your Password';
-    const subtitle = 'Follow the link below to securely set a new password';
-    const text = `Hello ${fullName},\n\nWe received a request to reset your Zayka Eats account password.\n\nPlease click the link below to set a new password:\n${resetUrl}\n\nThis link is valid for 1 hour.\nIf you did not make this request, you can safely ignore this email; your account remains secure.\n\nWarm regards,\nThe Zayka Eats Team`;
-
-    const contentHtml = `
-      <p style="font-size: 15px; line-height: 1.6; color: #334155; margin: 0 0 16px 0;">
-        Hello <strong>${fullName}</strong>,
-      </p>
-      <p style="font-size: 14px; line-height: 1.6; color: #475569; margin: 0 0 24px 0;">
-        We received a request to reset the password for your Zayka Eats account. Click the button below to choose a new password:
-      </p>
-
-      <div style="margin: 28px 0; text-align: center;">
-        <a href="${resetUrl}" style="display: inline-block; background-color: #FF8A26; color: #ffffff; padding: 14px 32px; text-decoration: none; border-radius: 12px; font-weight: 800; font-size: 15px; box-shadow: 0 4px 12px rgba(255,138,38,0.35);">
-          Reset My Password
-        </a>
-      </div>
-
-      <p style="font-size: 12px; color: #64748b; margin: 20px 0 6px 0;">
-        If the button above does not work, copy and paste this link into your web browser:
-      </p>
-      <p style="font-size: 11px; color: #FF8A26; word-break: break-all; margin: 0 0 24px 0; background: #fff7ed; padding: 8px 12px; border-radius: 8px; border: 1px solid #fed7aa;">
-        ${resetUrl}
-      </p>
-
-      <div style="background-color: #f8fafc; border-radius: 12px; padding: 14px 18px; border: 1px solid #e2e8f0;">
-        <p style="margin: 0; font-size: 12px; color: #64748b; line-height: 1.5;">
-          ⚠️ This password reset link expires in <strong>1 hour</strong>. If you did not request this, please disregard this email.
-        </p>
-      </div>
-    `;
-
-    const html = this._buildEmailTemplate({ title, subtitle, contentHtml });
-    return this.sendMail({
-      to: email,
-      subject: 'Reset Your Zayka Eats Password',
-      text,
-      html,
-    });
-  }
-
-  /**
-   * 4. Partner / Restaurant Admin Invitation
-   */
-  SendStoreAdminInvitation(email, invitationLink, storeDetails = {}) {
-    const outletName = storeDetails.storeName || storeDetails.restaurantName || 'Restaurant Outlet';
-    const title = 'Join Zayka Eats Partner Network';
-    const subtitle = `Invitation to manage ${outletName}`;
-    const text = `Hello,\n\nYou have been invited by the Zayka Eats Administrator to manage ${outletName} on the Zayka Eats Restaurant Partner Portal.\n\nPlease complete your partner onboarding using the link below:\n${invitationLink}\n\nThis invitation is valid for 24 hours.\n\nWelcome aboard,\nThe Zayka Eats Team`;
-
-    const contentHtml = `
-      <p style="font-size: 15px; line-height: 1.6; color: #334155; margin: 0 0 16px 0;">
-        Hello Restaurant Partner,
-      </p>
-      <p style="font-size: 14px; line-height: 1.6; color: #475569; margin: 0 0 24px 0;">
-        You have been officially invited to register and manage <strong>${outletName}</strong> on the Zayka Eats Food Delivery platform.
-      </p>
-
-      <div style="margin: 28px 0; text-align: center;">
-        <a href="${invitationLink}" style="display: inline-block; background-color: #FF8A26; color: #ffffff; padding: 14px 32px; text-decoration: none; border-radius: 12px; font-weight: 800; font-size: 15px; box-shadow: 0 4px 12px rgba(255,138,38,0.35);">
-          Activate Partner Account
-        </a>
-      </div>
-
-      <p style="font-size: 12px; color: #64748b; margin: 16px 0 4px 0;">
-        Or paste this link into your browser:
-      </p>
-      <p style="font-size: 11px; color: #FF8A26; word-break: break-all; margin: 0 0 20px 0; background: #fff7ed; padding: 8px 12px; border-radius: 8px;">
-        ${invitationLink}
-      </p>
-    `;
-
-    const html = this._buildEmailTemplate({ title, subtitle, contentHtml });
-    return this.sendMail({
-      to: email,
-      subject: `Partner Invitation: Manage ${outletName} on Zayka Eats`,
-      text,
-      html,
-    });
-  }
-
-  /**
-   * 5. Partner / Rider Account Approval Notice
-   */
-  SendAccountApprovedMail(email, fullName, role = 'Restaurant Partner', outletName) {
-    const roleFormatted = role.replace(/_/g, ' ').toUpperCase();
-    const outletInfo = outletName ? ` for <strong>${outletName}</strong>` : '';
-    const title = 'Account Verified & Approved! 🎉';
-    const subtitle = `Your Zayka Eats ${roleFormatted} profile is now live`;
-    const loginUrl = `${Config.frontend_url || 'http://localhost:5173'}/login`;
-
-    const text = `Hello ${fullName},\n\nGreat news! Your ${role} account${outletName ? ` for ${outletName}` : ''} has been reviewed and APPROVED by the Zayka Eats Administration team.\n\nYou can now log in to your portal and start receiving orders:\n${loginUrl}\n\nWelcome to the Zayka Eats Family!\nWarm regards,\nThe Zayka Eats Team`;
-
-    const contentHtml = `
-      <div style="text-align: center; margin-bottom: 20px;">
-        <span style="display: inline-block; background-color: #ecfdf5; border: 1px solid #10b981; color: #059669; font-weight: 800; font-size: 13px; padding: 6px 16px; border-radius: 20px;">
-          ✓ VERIFICATION APPROVED
-        </span>
-      </div>
-
-      <p style="font-size: 15px; line-height: 1.6; color: #334155; margin: 0 0 16px 0;">
-        Hello <strong>${fullName}</strong>,
-      </p>
-      <p style="font-size: 14px; line-height: 1.6; color: #475569; margin: 0 0 24px 0;">
-        Congratulations! Your <strong>${roleFormatted}</strong> account${outletInfo} has been successfully verified and approved by the Zayka Eats compliance team.
-      </p>
-
-      <div style="margin: 28px 0; text-align: center;">
-        <a href="${loginUrl}" style="display: inline-block; background-color: #10b981; color: #ffffff; padding: 14px 32px; text-decoration: none; border-radius: 12px; font-weight: 800; font-size: 15px; box-shadow: 0 4px 12px rgba(16,185,129,0.35);">
-          Sign In to Your Dashboard
-        </a>
-      </div>
-    `;
-
-    const html = this._buildEmailTemplate({ title, subtitle, contentHtml });
-    return this.sendMail({
-      to: email,
-      subject: `Approved! Welcome to the Zayka Eats Partner Network 🚀`,
-      text,
-      html,
-    });
-  }
-
-  /**
-   * 6. Staff / Team Credentials Email
-   */
-  SendStaffCredentialsMail(email, fullName, role, storeName, temporaryPassword, loginUrl) {
-    const title = `Welcome to ${storeName}`;
-    const subtitle = `Your Zayka Eats staff account has been set up`;
-    const targetLogin = loginUrl || `${Config.frontend_url || 'http://localhost:5173'}/login`;
-
-    const text = `Hello ${fullName},\n\nYou have been registered as a ${role} at ${storeName} on Zayka Eats.\n\nYour login credentials are:\nUsername / Email: ${email}\nTemporary Password: ${temporaryPassword}\nLogin Portal: ${targetLogin}\n\nPlease update your password after your first login.\n\nThank you,\nThe Zayka Eats Team`;
-
-    const contentHtml = `
-      <p style="font-size: 15px; line-height: 1.6; color: #334155; margin: 0 0 16px 0;">
-        Hello <strong>${fullName}</strong>,
-      </p>
-      <p style="font-size: 14px; line-height: 1.6; color: #475569; margin: 0 0 20px 0;">
-        You have been onboarded as <strong>${role}</strong> at <strong>${storeName}</strong> on the Zayka Eats platform.
-      </p>
-
-      <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px; margin: 20px 0;">
-        <p style="margin: 0 0 8px 0; font-size: 13px; color: #334155;"><strong>Login Email:</strong> ${email}</p>
-        <p style="margin: 0; font-size: 13px; color: #334155;"><strong>Temporary Password:</strong> <code style="background-color: #e2e8f0; padding: 3px 8px; border-radius: 6px; font-weight: bold; color: #0f172a;">${temporaryPassword}</code></p>
-      </div>
-
-      <div style="margin: 28px 0; text-align: center;">
-        <a href="${targetLogin}" style="display: inline-block; background-color: #FF8A26; color: #ffffff; padding: 14px 32px; text-decoration: none; border-radius: 12px; font-weight: 800; font-size: 15px;">
-          Log In to Portal
-        </a>
-      </div>
-
-      <p style="font-size: 12px; color: #64748b; margin-top: 16px;">
-        For your security, please change your password immediately upon your first sign in.
-      </p>
-    `;
-
-    const html = this._buildEmailTemplate({ title, subtitle, contentHtml });
-    return this.sendMail({
-      to: email,
-      subject: `Your Staff Access Credentials - ${storeName} (Zayka Eats)`,
-      text,
-      html,
-    });
-  }
-
-  /**
-   * 7. Order Confirmation Email
-   */
-  SendOrderConfirmationMail(email, fullName, order = {}) {
-    const orderId = order.orderNumber || order._id?.slice(-8)?.toUpperCase() || 'NEW';
-    const restaurantName = order.restaurant?.name || 'Zayka Partner Restaurant';
-    const total = order.totalAmount || 0;
-    const title = 'Order Placed Successfully! 🍕';
-    const subtitle = `Order #${orderId} from ${restaurantName}`;
-    const orderUrl = `${Config.frontend_url || 'http://localhost:5173'}/orders/${order._id || ''}`;
-
-    const itemsHtml = (order.items || [])
+  _detailRows(details = []) {
+    return details
+      .filter(([, value]) => value !== undefined && value !== null && value !== '')
       .map(
-        (i) => `
-        <tr>
-          <td style="padding: 8px 0; font-size: 13px; color: #334155; border-bottom: 1px solid #f1f5f9;">
-            ${i.quantity}x ${i.name}
-          </td>
-          <td align="right" style="padding: 8px 0; font-size: 13px; font-weight: 700; color: #0f172a; border-bottom: 1px solid #f1f5f9;">
-            ₹${Number(i.price) * Number(i.quantity)}
-          </td>
-        </tr>`,
+        ([label, value]) =>
+          `<tr><td style="padding:8px 0;color:#64748b">${escapeHtml(label)}</td><td style="padding:8px 0;text-align:right;color:#0f172a;font-weight:600">${escapeHtml(value)}</td></tr>`,
       )
       .join('');
+  }
 
-    const text = `Hello ${fullName},\n\nThank you for ordering with Zayka Eats!\nYour order #${orderId} from ${restaurantName} has been received and is being prepared.\nTotal Amount: ₹${total}\nTrack your order: ${orderUrl}\n\nHappy Dining,\nThe Zayka Eats Team`;
+  _buildEmailTemplate({ title, subtitle, contentHtml }) {
+    let appUrl;
+    if (Config.frontend_url) appUrl = this._frontendUrl('/');
+    const brand = appUrl
+      ? `<a href="${escapeHtml(appUrl)}" style="color:#fff;text-decoration:none;font-size:22px;font-weight:700">${escapeHtml(this.brandName)}</a>`
+      : `<span style="color:#fff;font-size:22px;font-weight:700">${escapeHtml(this.brandName)}</span>`;
+    const supportEmail = isValidEmail(this.supportEmail) ? this.supportEmail : null;
+    const supportLine = supportEmail
+      ? `Need help? <a href="mailto:${escapeHtml(supportEmail)}" style="color:${this.brandColor};text-decoration:none">${escapeHtml(supportEmail)}</a>`
+      : 'Need help? Contact your PGPilot administrator.';
 
-    const contentHtml = `
-      <p style="font-size: 15px; line-height: 1.6; color: #334155; margin: 0 0 16px 0;">
-        Hello <strong>${fullName}</strong>,
-      </p>
-      <p style="font-size: 14px; line-height: 1.6; color: #475569; margin: 0 0 20px 0;">
-        Your craving is on its way! <strong>${restaurantName}</strong> has received your order and the kitchen has begun preparation.
-      </p>
-
-      <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 18px; margin: 20px 0;">
-        <h4 style="margin: 0 0 12px 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; color: #64748b;">
-          Order Summary
-        </h4>
-        <table width="100%" cellpadding="0" cellspacing="0">
-          ${itemsHtml}
-          <tr>
-            <td style="padding-top: 12px; font-size: 15px; font-weight: 800; color: #0f172a;">Total Paid</td>
-            <td align="right" style="padding-top: 12px; font-size: 16px; font-weight: 900; color: #FF8A26;">₹${total}</td>
-          </tr>
+    return `<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
+  <body style="margin:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 12px;background:#f1f5f9">
+      <tr><td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#fff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden">
+          <tr><td style="background:#0f172a;padding:22px 28px;text-align:center">
+            ${brand}
+            <div style="margin-top:5px;color:#cbd5e1;font-size:12px">PG accommodation management</div>
+          </td></tr>
+          <tr><td style="padding:32px 28px">
+            <h1 style="margin:0 0 8px;text-align:center;font-size:23px">${escapeHtml(title)}</h1>
+            ${subtitle ? `<p style="margin:0 0 24px;text-align:center;color:#64748b">${escapeHtml(subtitle)}</p>` : ''}
+            ${contentHtml}
+            <p style="margin:30px 0 0;padding-top:18px;border-top:1px solid #e2e8f0;color:#475569;font-size:13px;line-height:1.6">Regards,<br><strong>${escapeHtml(this.brandName)} Team</strong></p>
+          </td></tr>
+          <tr><td style="padding:18px 24px;background:#f8fafc;text-align:center;color:#64748b;font-size:12px;line-height:1.7">
+            <div>${supportLine}</div>
+            <div style="margin-top:6px">&copy; ${new Date().getFullYear()} ${appUrl ? `<a href="${escapeHtml(appUrl)}" style="color:#64748b;text-decoration:none">${escapeHtml(this.brandName)}</a>` : escapeHtml(this.brandName)}</div>
+          </td></tr>
         </table>
-      </div>
+      </td></tr>
+    </table>
+  </body>
+</html>`;
+  }
 
-      <div style="margin: 28px 0; text-align: center;">
-        <a href="${orderUrl}" style="display: inline-block; background-color: #FF8A26; color: #ffffff; padding: 14px 32px; text-decoration: none; border-radius: 12px; font-weight: 800; font-size: 15px; box-shadow: 0 4px 12px rgba(255,138,38,0.35);">
-          Track Live Delivery
-        </a>
-      </div>
-    `;
+  async sendMail({ to, subject, text, html, replyTo }) {
+    const recipients = Array.isArray(to) ? to : [to];
+    if (
+      recipients.length === 0 ||
+      recipients.some((recipient) => !isValidEmail(String(recipient || '').trim()))
+    ) {
+      throw new ApiError(400, 'A valid email recipient is required');
+    }
+    if (
+      typeof subject !== 'string' ||
+      !subject.trim() ||
+      subject.length > 200 ||
+      /[\r\n]/.test(subject)
+    ) {
+      throw new ApiError(400, 'A valid email subject is required');
+    }
+    if ((typeof text !== 'string' || !text.trim()) && (typeof html !== 'string' || !html.trim())) {
+      throw new ApiError(400, 'Email text or HTML content is required');
+    }
+    if (replyTo && !isValidEmail(replyTo)) {
+      throw new ApiError(400, 'Reply-to address must be valid');
+    }
 
-    const html = this._buildEmailTemplate({ title, subtitle, contentHtml });
+    const transporter = await this.transporterProvider();
+    try {
+      const info = await transporter.sendMail({
+        from: {
+          name: this.brandName,
+          address: Config.smtp_from_email,
+        },
+        to: recipients.map((recipient) => String(recipient).trim()),
+        subject: subject.trim(),
+        ...(text?.trim() ? { text: text.trim() } : {}),
+        ...(html?.trim() ? { html: html.trim() } : {}),
+        ...(replyTo ? { replyTo } : {}),
+      });
+      if (Array.isArray(info.rejected) && info.rejected.length > 0) {
+        throw new Error('SMTP rejected one or more recipients');
+      }
+      if (Array.isArray(info.accepted) && info.accepted.length === 0) {
+        throw new Error('SMTP did not accept the message');
+      }
+      if (!info.messageId) throw new Error('SMTP did not return a message ID');
+      return { success: true, messageId: info.messageId };
+    } catch (error) {
+      this.mailLogger.error('Email delivery failed', {
+        code: error?.code,
+        responseCode: error?.responseCode,
+      });
+      throw new ApiError(502, 'Email delivery failed');
+    }
+  }
+
+  async sendVerificationCode(email, otp, fullName = 'there') {
+    const code = String(otp ?? '').trim();
+    if (!/^\d{4,8}$/.test(code))
+      throw new ApiError(400, 'Verification code must contain 4-8 digits');
+    const name = cleanText(fullName, 'there');
+    const title = 'Verify your email address';
+    const text = `Hello ${name},\n\nYour PGPilot verification code is ${code}. It expires in 10 minutes. Do not share this code with anyone. If you did not request it, ignore this email.`;
+    const contentHtml = `
+      <p style="color:#334155">Hello <strong>${escapeHtml(name)}</strong>,</p>
+      <p style="color:#475569;line-height:1.6">Enter this code in PGPilot to verify your email address:</p>
+      <p style="margin:24px 0;padding:16px;text-align:center;background:#eff6ff;border:1px dashed ${this.brandColor};border-radius:10px;font-size:30px;font-weight:700;letter-spacing:8px;color:${this.brandColor}">${escapeHtml(code)}</p>
+      <p style="color:#64748b;font-size:13px">This code expires in 10 minutes. PGPilot support will never ask you to share it.</p>`;
     return this.sendMail({
       to: email,
-      subject: `Order Confirmed! #${orderId} from ${restaurantName} - Zayka Eats`,
+      subject: 'Your PGPilot verification code',
       text,
-      html,
+      html: this._buildEmailTemplate({ title, contentHtml }),
+    });
+  }
+
+  SendRegisterMail(email, otp, fullName = 'there') {
+    return this.sendVerificationCode(email, otp, fullName);
+  }
+
+  SendAgainRegisterMail(email, otp, fullName = 'there') {
+    return this.sendVerificationCode(email, otp, fullName);
+  }
+
+  async sendPasswordResetEmail(email, resetUrl, fullName = 'there') {
+    const safeResetUrl = assertWebUrl(resetUrl, 'Reset link');
+    const name = cleanText(fullName, 'there');
+    const title = 'Reset your PGPilot password';
+    const text = `Hello ${name},\n\nWe received a request to reset your PGPilot password. Use this link to continue:\n${safeResetUrl}\n\nThe link expires in one hour. If you did not request this, ignore this email.`;
+    const contentHtml = `
+      <p style="color:#334155">Hello <strong>${escapeHtml(name)}</strong>,</p>
+      <p style="color:#475569;line-height:1.6">We received a request to reset your password. Use the secure link below. It expires in one hour.</p>
+      ${this._button('Reset password', safeResetUrl)}
+      <p style="color:#64748b;font-size:12px;word-break:break-all">If the button does not work, copy this link:<br>${escapeHtml(safeResetUrl)}</p>
+      <p style="color:#64748b;font-size:13px">If you did not request a reset, you can safely ignore this email.</p>`;
+    return this.sendMail({
+      to: email,
+      subject: 'Reset your PGPilot password',
+      text,
+      html: this._buildEmailTemplate({ title, contentHtml }),
+    });
+  }
+
+  SendPasswordResetMail(email, resetUrl, fullName = 'there') {
+    return this.sendPasswordResetEmail(email, resetUrl, fullName);
+  }
+
+  async sendAccountInvitation(email, invitationUrl, details = {}) {
+    const safeInvitationUrl = assertWebUrl(invitationUrl, 'Invitation link');
+    const name = cleanText(details.fullName, 'there');
+    const role = cleanText(details.role, 'PG account user');
+    const organization = cleanText(details.organizationName);
+    const property = cleanText(details.propertyName);
+    const expiresIn = cleanText(details.expiresIn, '24 hours');
+    const title = 'You are invited to PGPilot';
+    const text = `Hello ${name},\n\nYou have been invited to join PGPilot as ${role}.${organization ? ` Organization: ${organization}.` : ''}${property ? ` Property: ${property}.` : ''}\n\nComplete account setup here:\n${safeInvitationUrl}\n\nThis invitation expires in ${expiresIn}.`;
+    const contentHtml = `
+      <p style="color:#334155">Hello <strong>${escapeHtml(name)}</strong>,</p>
+      <p style="color:#475569;line-height:1.6">You have been invited to join PGPilot as <strong>${escapeHtml(role)}</strong>.</p>
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:12px 16px;background:#f8fafc;border-radius:8px">${this._detailRows(
+        [
+          ['Organization', organization],
+          ['Property', property],
+        ],
+      )}</table>
+      ${this._button('Complete account setup', safeInvitationUrl)}
+      <p style="color:#64748b;font-size:13px">This invitation expires in ${escapeHtml(expiresIn)}. If you were not expecting it, ignore this message.</p>`;
+    return this.sendMail({
+      to: email,
+      subject: 'Your PGPilot account invitation',
+      text,
+      html: this._buildEmailTemplate({ title, contentHtml }),
+    });
+  }
+
+  SendStoreAdminInvitation(email, invitationLink, storeDetails = {}) {
+    return this.sendAccountInvitation(email, invitationLink, {
+      fullName: storeDetails.fullName,
+      role: storeDetails.role || 'PG Manager',
+      organizationName: storeDetails.organizationName,
+      propertyName:
+        storeDetails.propertyName || storeDetails.storeName || storeDetails.restaurantName,
+      expiresIn: storeDetails.expiresIn || '24 hours',
+    });
+  }
+
+  async sendAccountApprovedEmail(email, fullName, role = 'PG account user', propertyName) {
+    const name = cleanText(fullName, 'there');
+    const roleLabel = cleanText(role, 'PG account user').replace(/[_-]/g, ' ');
+    const property = cleanText(propertyName);
+    const loginUrl = this._frontendUrl('/login');
+    const title = 'Your PGPilot account is approved';
+    const text = `Hello ${name},\n\nYour ${roleLabel} account${property ? ` for ${property}` : ''} is approved. Sign in to PGPilot:\n${loginUrl}`;
+    const contentHtml = `
+      <p style="color:#334155">Hello <strong>${escapeHtml(name)}</strong>,</p>
+      <p style="color:#475569;line-height:1.6">Your <strong>${escapeHtml(roleLabel)}</strong> account${property ? ` for <strong>${escapeHtml(property)}</strong>` : ''} has been approved.</p>
+      ${this._button('Sign in to PGPilot', loginUrl)}`;
+    return this.sendMail({
+      to: email,
+      subject: 'Your PGPilot account is approved',
+      text,
+      html: this._buildEmailTemplate({ title, contentHtml }),
+    });
+  }
+
+  SendAccountApprovedMail(email, fullName, role = 'PG account user', propertyName) {
+    return this.sendAccountApprovedEmail(email, fullName, role, propertyName);
+  }
+
+  async sendStaffAccountSetup({ email, fullName, role, organizationName, setupUrl }) {
+    if (!setupUrl) throw new ApiError(400, 'A secure account setup link is required');
+    return this.sendAccountInvitation(email, setupUrl, {
+      fullName,
+      role,
+      organizationName,
+      expiresIn: '24 hours',
+    });
+  }
+
+  SendStaffCredentialsMail(email, fullName, role, organizationName, _temporaryPassword, setupUrl) {
+    return this.sendStaffAccountSetup({
+      email,
+      fullName,
+      role,
+      organizationName,
+      setupUrl,
+    });
+  }
+
+  async sendRentPaymentReceipt(email, fullName, payment = {}) {
+    const name = cleanText(fullName, 'there');
+    const amount = assertAmount(payment.amount, 'Payment amount');
+    const property = cleanText(payment.propertyName, 'your PG');
+    const paymentId = cleanText(payment.paymentId || payment.transactionId, 'Not provided');
+    const paidAt = formatDate(payment.paidAt || payment.paymentDate);
+    const paymentUrl = payment.paymentUrl ? assertWebUrl(payment.paymentUrl, 'Payment link') : null;
+    const title = 'Rent payment received';
+    const text = `Hello ${name},\n\nYour rent payment of ${amount} for ${property} has been recorded.\nPayment reference: ${paymentId}\nDate: ${paidAt}${paymentUrl ? `\nView payment: ${paymentUrl}` : ''}`;
+    const contentHtml = `
+      <p style="color:#334155">Hello <strong>${escapeHtml(name)}</strong>,</p>
+      <p style="color:#475569;line-height:1.6">Your rent payment has been recorded. Thank you.</p>
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:12px 16px;background:#f8fafc;border-radius:8px">${this._detailRows(
+        [
+          ['Property', property],
+          ['Amount received', amount],
+          ['Payment reference', paymentId],
+          ['Payment date', paidAt],
+        ],
+      )}</table>
+      ${paymentUrl ? this._button('View payment', paymentUrl) : ''}`;
+    return this.sendMail({
+      to: email,
+      subject: 'PGPilot rent payment receipt',
+      text,
+      html: this._buildEmailTemplate({ title, contentHtml }),
+    });
+  }
+
+  async sendElectricityBillReminder(email, fullName, bill = {}) {
+    const name = cleanText(fullName, 'there');
+    const amount = assertAmount(bill.amount, 'Bill amount');
+    const property = cleanText(bill.propertyName, 'your PG');
+    const dueDate = formatDate(bill.dueDate);
+    const billUrl = bill.billUrl ? assertWebUrl(bill.billUrl, 'Bill link') : null;
+    const title = 'Electricity bill due';
+    const text = `Hello ${name},\n\nAn electricity bill of ${amount} is due for ${property} on ${dueDate}.${billUrl ? `\nView bill: ${billUrl}` : ''}`;
+    const contentHtml = `
+      <p style="color:#334155">Hello <strong>${escapeHtml(name)}</strong>,</p>
+      <p style="color:#475569;line-height:1.6">An electricity bill is ready for your review.</p>
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:12px 16px;background:#f8fafc;border-radius:8px">${this._detailRows(
+        [
+          ['Property', property],
+          ['Amount due', amount],
+          ['Due date', dueDate],
+          ['Units consumed', bill.unitsConsumed],
+        ],
+      )}</table>
+      ${billUrl ? this._button('View bill details', billUrl) : ''}`;
+    return this.sendMail({
+      to: email,
+      subject: 'PGPilot electricity bill reminder',
+      text,
+      html: this._buildEmailTemplate({ title, contentHtml }),
+    });
+  }
+
+  async sendComplaintStatusUpdate(email, fullName, complaint = {}) {
+    const name = cleanText(fullName, 'there');
+    const titleText = cleanText(complaint.title, 'your complaint');
+    const status = cleanText(complaint.status, 'updated').replace(/[_-]/g, ' ');
+    const property = cleanText(complaint.propertyName);
+    const note = cleanText(complaint.resolutionNote);
+    const complaintUrl = complaint.complaintUrl
+      ? assertWebUrl(complaint.complaintUrl, 'Complaint link')
+      : null;
+    const title = 'Complaint update';
+    const text = `Hello ${name},\n\nThe status of "${titleText}" is now ${status}.${property ? ` Property: ${property}.` : ''}${note ? `\nUpdate: ${note}` : ''}${complaintUrl ? `\nView complaint: ${complaintUrl}` : ''}`;
+    const contentHtml = `
+      <p style="color:#334155">Hello <strong>${escapeHtml(name)}</strong>,</p>
+      <p style="color:#475569;line-height:1.6">There is an update to your complaint.</p>
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:12px 16px;background:#f8fafc;border-radius:8px">${this._detailRows(
+        [
+          ['Complaint', titleText],
+          ['Status', status],
+          ['Property', property],
+          ['Update', note],
+        ],
+      )}</table>
+      ${complaintUrl ? this._button('View complaint', complaintUrl) : ''}`;
+    return this.sendMail({
+      to: email,
+      subject: 'PGPilot complaint status update',
+      text,
+      html: this._buildEmailTemplate({ title, contentHtml }),
     });
   }
 }

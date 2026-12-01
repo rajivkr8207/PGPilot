@@ -47,10 +47,9 @@ export const createRentValidator = [
     .isFloat({ min: 0 })
     .withMessage('Paid amount cannot be negative')
     .toFloat()
-    .custom((value, { req }) => {
-      const rentAmount = Number(req.body?.rentAmount);
-      if (Number.isFinite(rentAmount) && value > rentAmount) {
-        throw new Error('Paid amount cannot exceed rent amount');
+    .custom((value) => {
+      if (value !== 0) {
+        throw new Error('Rent payments must be recorded through the payment endpoint');
       }
       return true;
     }),
@@ -84,8 +83,6 @@ export const updateRentValidator = [
     .withMessage('Due date must be a valid ISO8601 date')
     .toDate(),
 
-  body('status').optional().isIn(RENT_STATUSES).withMessage('Invalid rent status'),
-
   body('notes')
     .optional()
     .trim()
@@ -99,8 +96,8 @@ export const recordRentPaymentValidator = [
   body('amount')
     .notEmpty()
     .withMessage('Payment amount is required')
-    .isFloat({ gt: 0 })
-    .withMessage('Payment amount must be greater than 0')
+    .isFloat({ min: 1 })
+    .withMessage('Payment amount must be at least 1')
     .toFloat(),
 
   body('paidAt')
@@ -114,6 +111,11 @@ export const recordRentPaymentValidator = [
     .trim()
     .isLength({ max: 500 })
     .withMessage('Notes cannot exceed 500 characters'),
+  body('paymentMethod')
+    .optional()
+    .isIn(['cash', 'upi', 'bank_transfer', 'card'])
+    .withMessage('Rent payments recorded here must use an offline payment method'),
+  body('transactionId').optional({ values: 'falsy' }).trim().isLength({ max: 120 }),
 ];
 
 export const updateRentStatusValidator = [
@@ -122,8 +124,8 @@ export const updateRentStatusValidator = [
   body('status')
     .notEmpty()
     .withMessage('Status is required')
-    .isIn(RENT_STATUSES)
-    .withMessage('Invalid rent status'),
+    .isIn(['overdue', 'cancelled'])
+    .withMessage('Only overdue or cancelled status can be set manually'),
 ];
 
 export const rentIdValidator = [param('id').isMongoId().withMessage('Invalid rent ID')];

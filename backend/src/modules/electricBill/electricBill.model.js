@@ -78,13 +78,7 @@ const electricityBillSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: [
-        'pending',
-        'partially_paid',
-        'paid',
-        'overdue',
-        'cancelled',
-      ],
+      enum: ['pending', 'partially_paid', 'paid', 'overdue', 'cancelled'],
       default: 'pending',
     },
 
@@ -102,7 +96,7 @@ const electricityBillSchema = new mongoose.Schema(
   {
     timestamps: true,
     versionKey: false,
-  }
+  },
 );
 
 electricityBillSchema.index(
@@ -113,7 +107,7 @@ electricityBillSchema.index(
     billingMonth: 1,
     billingYear: 1,
   },
-  { unique: true }
+  { unique: true, name: 'tenant_property_room_billing_period_unique' },
 );
 
 electricityBillSchema.index({
@@ -123,9 +117,6 @@ electricityBillSchema.index({
   dueDate: 1,
 });
 
-const ElectricityBill = mongoose.model(
-  'ElectricityBill',
-  electricityBillSchema
-);
+const ElectricityBill = mongoose.model('ElectricityBill', electricityBillSchema);
 
 export default ElectricityBill;

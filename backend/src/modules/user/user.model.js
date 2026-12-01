@@ -13,6 +13,18 @@ const userSchema = new mongoose.Schema(
       maxlength: [50, 'Name cannot exceed 50 characters'],
     },
 
+    username: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      minlength: [3, 'Username must be at least 3 characters'],
+      maxlength: [30, 'Username cannot exceed 30 characters'],
+      match: [/^[a-z0-9._-]+$/, 'Username contains unsupported characters'],
+      unique: true,
+      sparse: true,
+      index: true,
+    },
+
     email: {
       type: String,
       trim: true,
@@ -96,9 +108,16 @@ const userSchema = new mongoose.Schema(
       default: null,
     },
 
-    refreshToken: {
+    refreshTokenHash: {
       type: String,
       default: null,
+      select: false,
+    },
+
+    sessionVersion: {
+      type: Number,
+      default: 0,
+      min: 0,
       select: false,
     },
   },
@@ -109,6 +128,7 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.pre('save', async function () {
+  if (this.username) this.username = this.username.trim().toLowerCase();
   if (!this.isModified('password')) return;
 
   this.password = await bcrypt.hash(this.password, 12);
@@ -129,6 +149,7 @@ userSchema.methods.generateAccessToken = function () {
       id: this._id,
       role: this.role,
       email: this.email,
+      tokenVersion: this.sessionVersion || 0,
     },
     Config.jwt_access_secret,
     { expiresIn: Config.jwt_access_expires_in || '15m' },

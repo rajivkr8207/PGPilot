@@ -3,16 +3,25 @@ import ElectricityBill from './electricBill.model.js';
 import MeterReading from '../meterReading/meterReading.model.js';
 import Payment from '../payment/payment.model.js';
 import Property from '../property/property.model.js';
+import Tenant from '../tenant/tenant.model.js';
 import User from '../user/user.model.js';
 import { ROLES } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
+import {
+  assertManagerAssignedToProperty,
+  getAssignedPropertyIds,
+} from '../../utils/propertyAccess.js';
 
 const populateBill = (query) => {
   let populated = query
     .populate('propertyId', 'name city')
     .populate('roomId', 'roomNumber floorNumber')
     .populate('meterReadingId', 'previousReading currentReading unitsConsumed readingDate');
-  if (mongoose.models.Tenant) populated = populated.populate('tenantId', 'name email phone');
+  populated = populated.populate({
+    path: 'tenantId',
+    select: 'userId tenantCode status',
+    populate: { path: 'userId', select: 'name email phone' },
+  });
   return populated;
 };
 
@@ -26,7 +35,11 @@ const verifyPropertyAccess = async (propertyId, requester) => {
   }
   if (requester?.role === ROLES.PG_MANAGER) {
     const manager = await User.findById(requester._id).select('organizationId');
-    if (manager?.organizationId && String(manager.organizationId) === String(property.organizationId)) {
+    if (
+      manager?.organizationId &&
+      String(manager.organizationId) === String(property.organizationId)
+    ) {
+      await assertManagerAssignedToProperty(property._id, requester._id);
       return property;
     }
   }
@@ -34,31 +47,63 @@ const verifyPropertyAccess = async (propertyId, requester) => {
 };
 
 export const createElectricBillService = async (requester, payload) => {
-  if (!mongoose.isValidObjectId(payload.meterReadingId)) throw new ApiError(400, 'Invalid meter reading ID');
+  if (!mongoose.isValidObjectId(payload.meterReadingId))
+    throw new ApiError(400, 'Invalid meter reading ID');
   const reading = await MeterReading.findById(payload.meterReadingId);
   if (!reading) throw new ApiError(404, 'Meter reading not found');
   const property = await verifyPropertyAccess(reading.propertyId, requester);
-  if (!reading.tenantId) throw new ApiError(400, 'Cannot create a bill without a tenant linked to the meter reading');
+  const eligibleTenantIds =
+    reading.tenantIds?.length > 0
+      ? reading.tenantIds.map((tenantId) => String(tenantId))
+      : reading.tenantId
+        ? [String(reading.tenantId)]
+        : [];
+  if (eligibleTenantIds.length === 0) {
+    throw new ApiError(400, 'Cannot create a bill without a tenant linked to the meter reading');
+  }
+  if (eligibleTenantIds.length > 1 && payload.unitsConsumed === undefined) {
+    throw new ApiError(400, 'Specify the tenant share of units for a room with multiple tenants');
+  }
+  const tenantId =
+    payload.tenantId || (eligibleTenantIds.length === 1 ? eligibleTenantIds[0] : null);
+  if (!tenantId || !eligibleTenantIds.includes(String(tenantId))) {
+    throw new ApiError(
+      400,
+      'Select a tenant assigned to the room when this meter reading was recorded',
+    );
+  }
+  const unitsConsumed = Number(payload.unitsConsumed ?? reading.unitsConsumed);
+  if (unitsConsumed > reading.unitsConsumed) {
+    throw new ApiError(400, 'Tenant units cannot exceed the meter reading consumption');
+  }
+  const [allocated] = await ElectricityBill.aggregate([
+    { $match: { meterReadingId: reading._id, status: { $ne: 'cancelled' } } },
+    { $group: { _id: null, unitsConsumed: { $sum: '$unitsConsumed' } } },
+  ]);
+  if (Number(allocated?.unitsConsumed || 0) + unitsConsumed > reading.unitsConsumed) {
+    throw new ApiError(400, 'Total tenant bill units cannot exceed the meter reading consumption');
+  }
 
   const duplicate = await ElectricityBill.findOne({
     propertyId: reading.propertyId,
     roomId: reading.roomId,
-    tenantId: reading.tenantId,
+    tenantId,
     billingMonth: payload.billingMonth,
     billingYear: payload.billingYear,
   });
-  if (duplicate) throw new ApiError(409, 'An electricity bill already exists for this room and billing period');
+  if (duplicate)
+    throw new ApiError(409, 'An electricity bill already exists for this room and billing period');
 
-  const totalAmount = Number((reading.unitsConsumed * Number(payload.ratePerUnit)).toFixed(2));
+  const totalAmount = Number((unitsConsumed * Number(payload.ratePerUnit)).toFixed(2));
   return ElectricityBill.create({
     organizationId: property.organizationId,
     propertyId: property._id,
     roomId: reading.roomId,
-    tenantId: reading.tenantId,
+    tenantId,
     meterReadingId: reading._id,
     billingMonth: payload.billingMonth,
     billingYear: payload.billingYear,
-    unitsConsumed: reading.unitsConsumed,
+    unitsConsumed,
     ratePerUnit: payload.ratePerUnit,
     totalAmount,
     dueDate: payload.dueDate,
@@ -71,7 +116,11 @@ export const createElectricBillService = async (requester, payload) => {
 export const getElectricBillsService = async (requester, query = {}) => {
   const filter = {};
   if (requester?.role === ROLES.TENANT) {
-    filter.tenantId = requester._id;
+    const tenant = await Tenant.findOne({ userId: requester._id }).select('_id');
+    if (!tenant) {
+      return { bills: [], pagination: { total: 0, page: 1, limit: 10, totalPages: 0 } };
+    }
+    filter.tenantId = tenant._id;
   } else if (requester?.role === ROLES.PG_OWNER) {
     if (query.propertyId) {
       await verifyPropertyAccess(query.propertyId, requester);
@@ -90,6 +139,7 @@ export const getElectricBillsService = async (requester, query = {}) => {
         return { bills: [], pagination: { total: 0, page: 1, limit: 10, totalPages: 0 } };
       }
       filter.organizationId = manager.organizationId;
+      filter.propertyId = { $in: await getAssignedPropertyIds(requester._id) };
     }
   } else if (requester?.role === ROLES.SUPER_ADMIN) {
     if (query.propertyId) filter.propertyId = query.propertyId;
@@ -121,7 +171,9 @@ export const getElectricBillByIdService = async (billId, requester) => {
   const bill = await populateBill(ElectricityBill.findById(billId));
   if (!bill) throw new ApiError(404, 'Electricity bill not found');
   if (requester?.role === ROLES.TENANT) {
-    if (String(bill.tenantId?._id || bill.tenantId) !== String(requester._id)) {
+    const tenantId = bill.tenantId?._id || bill.tenantId;
+    const tenant = await Tenant.findById(tenantId).select('userId');
+    if (!tenant || String(tenant.userId) !== String(requester._id)) {
       throw new ApiError(403, 'Access denied');
     }
   } else {
@@ -140,8 +192,12 @@ export const updateElectricBillService = async (billId, requester, payload) => {
   }
 
   if (payload.ratePerUnit !== undefined) {
+    if (await Payment.exists({ electricBillId: bill._id, status: 'pending' })) {
+      throw new ApiError(409, 'Cannot change bill amount while a payment is pending');
+    }
     const totalAmount = Number((bill.unitsConsumed * Number(payload.ratePerUnit)).toFixed(2));
-    if (totalAmount < bill.paidAmount) throw new ApiError(400, 'Bill amount cannot be less than the amount already paid');
+    if (totalAmount < bill.paidAmount)
+      throw new ApiError(400, 'Bill amount cannot be less than the amount already paid');
     bill.ratePerUnit = payload.ratePerUnit;
     bill.totalAmount = totalAmount;
     bill.status = bill.paidAmount > 0 ? 'partially_paid' : 'pending';
@@ -173,7 +229,7 @@ export const deleteElectricBillService = async (billId, requester) => {
   const bill = await ElectricityBill.findById(billId);
   if (!bill) throw new ApiError(404, 'Electricity bill not found');
   await verifyPropertyAccess(bill.propertyId, requester);
-  if (bill.paidAmount > 0 || await Payment.exists({ electricBillId: bill._id })) {
+  if (bill.paidAmount > 0 || (await Payment.exists({ electricBillId: bill._id }))) {
     throw new ApiError(400, 'A bill with payment records cannot be deleted; cancel it instead');
   }
   await bill.deleteOne();

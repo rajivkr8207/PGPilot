@@ -1,12 +1,18 @@
 import mongoose from 'mongoose';
 import Rent from './rent.model.js';
+import Tenant from '../tenant/tenant.model.js';
 import Room from '../room/room.model.js';
 import Property from '../property/property.model.js';
 import User from '../user/user.model.js';
+import Payment from '../payment/payment.model.js';
 import { ROLES } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
+import {
+  assertManagerAssignedToProperty,
+  getAssignedPropertyIds,
+} from '../../utils/propertyAccess.js';
 
-const EDITABLE_RENT_FIELDS = ['rentAmount', 'dueDate', 'notes', 'status'];
+const EDITABLE_RENT_FIELDS = ['rentAmount', 'dueDate', 'notes'];
 
 const populateRentQuery = (query) => {
   let populated = query
@@ -14,9 +20,11 @@ const populateRentQuery = (query) => {
     .populate('propertyId', 'name city ownerId')
     .populate('roomId', 'roomNumber floorNumber');
 
-  if (mongoose.models.Tenant) {
-    populated = populated.populate('tenantId', 'name email phone');
-  }
+  populated = populated.populate({
+    path: 'tenantId',
+    select: 'userId tenantCode status',
+    populate: { path: 'userId', select: 'name email phone' },
+  });
 
   return populated;
 };
@@ -50,6 +58,7 @@ const verifyPropertyAccess = async (propertyId, requester) => {
     ) {
       throw new ApiError(403, 'Access denied: Property is outside your organization');
     }
+    await assertManagerAssignedToProperty(property._id, requester._id);
     return property;
   }
 
@@ -72,6 +81,21 @@ export const createRentService = async (requester, payload) => {
     throw new ApiError(400, 'Room does not belong to the specified property');
   }
 
+  if (!mongoose.isValidObjectId(payload.tenantId)) {
+    throw new ApiError(400, 'Invalid tenant ID');
+  }
+  const tenant = await Tenant.findById(payload.tenantId);
+  if (!tenant) {
+    throw new ApiError(404, 'Tenant not found');
+  }
+  if (
+    String(tenant.propertyId) !== String(property._id) ||
+    String(tenant.roomId) !== String(room._id) ||
+    tenant.status === 'vacated'
+  ) {
+    throw new ApiError(400, 'Tenant is not currently assigned to this room and property');
+  }
+
   const existingRent = await Rent.findOne({
     tenantId: payload.tenantId,
     billingMonth: payload.billingMonth,
@@ -85,20 +109,10 @@ export const createRentService = async (requester, payload) => {
     );
   }
 
-  const rentAmount = Number(payload.rentAmount);
+  const rentAmount = Number(Number(payload.rentAmount).toFixed(2));
   const paidAmount = Number(payload.paidAmount || 0);
-
-  if (paidAmount > rentAmount) {
-    throw new ApiError(400, 'Paid amount cannot exceed rent amount');
-  }
-
-  let status = 'pending';
-  let paidAt = null;
-  if (paidAmount >= rentAmount) {
-    status = 'paid';
-    paidAt = new Date();
-  } else if (paidAmount > 0) {
-    status = 'partially_paid';
+  if (paidAmount !== 0) {
+    throw new ApiError(400, 'Rent payments must be recorded through the payment endpoint');
   }
 
   return Rent.create({
@@ -109,11 +123,11 @@ export const createRentService = async (requester, payload) => {
     billingMonth: payload.billingMonth,
     billingYear: payload.billingYear,
     rentAmount,
-    paidAmount,
+    paidAmount: 0,
     dueDate: payload.dueDate,
-    status,
+    status: 'pending',
     notes: payload.notes,
-    paidAt,
+    paidAt: null,
   });
 };
 
@@ -141,9 +155,17 @@ export const getRentsService = async (requester, query = {}) => {
         };
       }
       filter.organizationId = manager.organizationId;
+      filter.propertyId = { $in: await getAssignedPropertyIds(requester._id) };
     }
   } else if (requester?.role === ROLES.TENANT) {
-    filter.tenantId = requester._id;
+    const tenant = await Tenant.findOne({ userId: requester._id }).select('_id');
+    if (!tenant) {
+      return {
+        rents: [],
+        pagination: { total: 0, page: 1, limit: Number(query.limit) || 10, totalPages: 0 },
+      };
+    }
+    filter.tenantId = tenant._id;
   } else if (requester?.role === ROLES.SUPER_ADMIN) {
     if (query.organizationId) {
       filter.organizationId = query.organizationId;
@@ -209,7 +231,8 @@ export const getRentByIdService = async (rentId, requester) => {
 
   if (requester?.role === ROLES.TENANT) {
     const tenantId = rent.tenantId?._id || rent.tenantId;
-    if (String(tenantId) !== String(requester._id)) {
+    const tenant = await Tenant.findById(tenantId).select('userId');
+    if (!tenant || String(tenant.userId) !== String(requester._id)) {
       throw new ApiError(403, 'Access denied');
     }
     return rent;
@@ -227,6 +250,9 @@ export const updateRentService = async (rentId, requester, payload) => {
   }
 
   const updateData = {};
+  if (payload?.status !== undefined) {
+    throw new ApiError(400, 'Use the rent status endpoint to change status');
+  }
   for (const field of EDITABLE_RENT_FIELDS) {
     if (payload?.[field] !== undefined) {
       updateData[field] = payload[field];
@@ -244,18 +270,38 @@ export const updateRentService = async (rentId, requester, payload) => {
 
   await verifyPropertyAccess(rent.propertyId, requester);
 
-  if (updateData.rentAmount !== undefined && Number(updateData.rentAmount) < rent.paidAmount) {
-    throw new ApiError(400, 'Rent amount cannot be less than already paid amount');
-  }
-
-  if (updateData.status === 'paid' && !rent.paidAt) {
-    updateData.paidAt = new Date();
+  if (updateData.rentAmount !== undefined) {
+    if (await Payment.exists({ rentId: rent._id, status: 'pending' })) {
+      throw new ApiError(409, 'Cannot change rent amount while a payment is pending');
+    }
+    const newRentAmount = Number(Number(updateData.rentAmount).toFixed(2));
+    updateData.rentAmount = newRentAmount;
+    if (newRentAmount < rent.paidAmount) {
+      throw new ApiError(400, 'Rent amount cannot be less than already paid amount');
+    }
+    if (rent.status === 'cancelled') {
+      throw new ApiError(400, 'Cancelled rent records cannot be repriced');
+    }
+    if (rent.paidAmount >= newRentAmount) {
+      updateData.status = 'paid';
+      updateData.paidAt = rent.paidAt || new Date();
+    } else if (rent.paidAmount > 0) {
+      updateData.status = 'partially_paid';
+      updateData.paidAt = null;
+    } else if (rent.status === 'paid') {
+      updateData.status = 'pending';
+      updateData.paidAt = null;
+    }
   }
 
   return Rent.findByIdAndUpdate(rentId, { $set: updateData }, { new: true, runValidators: true });
 };
 
-export const recordRentPaymentService = async (rentId, requester, { amount, paidAt, notes }) => {
+export const recordRentPaymentService = async (
+  rentId,
+  requester,
+  { amount, paidAt, notes, paymentMethod = 'cash', transactionId },
+) => {
   if (!mongoose.isValidObjectId(rentId)) {
     throw new ApiError(400, 'Invalid rent ID');
   }
@@ -267,33 +313,74 @@ export const recordRentPaymentService = async (rentId, requester, { amount, paid
 
   await verifyPropertyAccess(rent.propertyId, requester);
 
-  if (rent.status === 'cancelled') {
-    throw new ApiError(400, 'Cannot record payment for a cancelled rent record');
+  if (!['cash', 'upi', 'bank_transfer', 'card'].includes(paymentMethod)) {
+    throw new ApiError(400, 'Rent payments recorded here must use an offline payment method');
   }
+  const session = await mongoose.startSession();
+  try {
+    let updatedRent;
+    await session.withTransaction(async () => {
+      const currentRent = await Rent.findById(rentId).session(session);
+      if (!currentRent) throw new ApiError(404, 'Rent record not found');
+      if (currentRent.status === 'cancelled') {
+        throw new ApiError(400, 'Cannot record payment for a cancelled rent record');
+      }
+      if (currentRent.status === 'paid') {
+        throw new ApiError(400, 'Rent is already fully paid');
+      }
+      if (transactionId) {
+        const duplicate = await Payment.findOne({ transactionId: transactionId.trim() }).session(
+          session,
+        );
+        if (duplicate) throw new ApiError(409, 'A payment with this transaction ID already exists');
+      }
 
-  if (rent.status === 'paid') {
-    throw new ApiError(400, 'Rent is already fully paid');
+      const paymentAmount = Number(Number(amount).toFixed(2));
+      if (paymentAmount < 1) {
+        throw new ApiError(400, 'Rent payment amount must be at least 1');
+      }
+      const newPaidAmount = currentRent.paidAmount + paymentAmount;
+      if (newPaidAmount > currentRent.rentAmount) {
+        throw new ApiError(400, 'Payment amount exceeds remaining rent balance');
+      }
+      const isFullyPaid = newPaidAmount >= currentRent.rentAmount;
+      const paymentDate = paidAt || new Date();
+      currentRent.paidAmount = newPaidAmount;
+      currentRent.status = isFullyPaid ? 'paid' : 'partially_paid';
+      currentRent.paidAt = isFullyPaid ? paymentDate : currentRent.paidAt;
+      if (notes !== undefined) currentRent.notes = notes;
+      await currentRent.save({ session });
+
+      await Payment.create(
+        [
+          {
+            organizationId: currentRent.organizationId,
+            propertyId: currentRent.propertyId,
+            tenantId: currentRent.tenantId,
+            rentId: currentRent._id,
+            amount: paymentAmount,
+            paymentType: 'rent',
+            paymentMethod,
+            transactionId: transactionId?.trim() || null,
+            paymentDate,
+            status: 'success',
+            receivedBy: requester._id,
+            notes,
+          },
+        ],
+        { session },
+      );
+      updatedRent = currentRent;
+    });
+    return updatedRent;
+  } catch (error) {
+    if (error?.code === 11000) {
+      throw new ApiError(409, 'A payment with this transaction ID already exists');
+    }
+    throw error;
+  } finally {
+    await session.endSession();
   }
-
-  const paymentAmount = Number(amount);
-  const newPaidAmount = rent.paidAmount + paymentAmount;
-
-  if (newPaidAmount > rent.rentAmount) {
-    throw new ApiError(400, 'Payment amount exceeds remaining rent balance');
-  }
-
-  const isFullyPaid = newPaidAmount >= rent.rentAmount;
-  const updateFields = {
-    paidAmount: newPaidAmount,
-    status: isFullyPaid ? 'paid' : 'partially_paid',
-    paidAt: isFullyPaid ? paidAt || new Date() : rent.paidAt,
-  };
-
-  if (notes !== undefined) {
-    updateFields.notes = notes;
-  }
-
-  return Rent.findByIdAndUpdate(rentId, { $set: updateFields }, { new: true, runValidators: true });
 };
 
 export const updateRentStatusService = async (rentId, status, requester) => {
@@ -308,10 +395,20 @@ export const updateRentStatusService = async (rentId, status, requester) => {
 
   await verifyPropertyAccess(rent.propertyId, requester);
 
-  const updateFields = { status };
-  if (status === 'paid' && !rent.paidAt) {
-    updateFields.paidAt = new Date();
+  if (!['overdue', 'cancelled'].includes(status)) {
+    throw new ApiError(400, 'Rent payment status is derived from recorded payments');
   }
+  if (rent.paidAmount > 0 && status === 'cancelled') {
+    throw new ApiError(400, 'Cannot cancel rent after payments have been recorded');
+  }
+  if (status === 'cancelled' && (await Payment.exists({ rentId: rent._id }))) {
+    throw new ApiError(400, 'Cannot cancel rent while payment records exist');
+  }
+  if (rent.paidAmount >= rent.rentAmount) {
+    throw new ApiError(400, 'A fully paid rent record cannot be marked overdue or cancelled');
+  }
+
+  const updateFields = { status };
 
   return Rent.findByIdAndUpdate(rentId, { $set: updateFields }, { new: true, runValidators: true });
 };
@@ -333,6 +430,10 @@ export const deleteRentService = async (rentId, requester) => {
       400,
       'Cannot delete a rent record with recorded payments. Cancel it instead.',
     );
+  }
+
+  if (await Payment.exists({ rentId: rent._id })) {
+    throw new ApiError(400, 'Cannot delete a rent record with payment history');
   }
 
   await Rent.findByIdAndDelete(rentId);

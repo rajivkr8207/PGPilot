@@ -32,7 +32,11 @@ export const createFoodMenuValidator = [
   body('meals').isObject().withMessage('Meals must be an object'),
   ...mealValidators('meals'),
   body('isActive').optional().isBoolean().withMessage('isActive must be boolean').toBoolean(),
-  body('notes').optional().trim().isLength({ max: 500 }).withMessage('Notes cannot exceed 500 characters'),
+  body('notes')
+    .optional()
+    .trim()
+    .isLength({ max: 500 })
+    .withMessage('Notes cannot exceed 500 characters'),
 ];
 
 export const updateFoodMenuValidator = [
@@ -41,7 +45,11 @@ export const updateFoodMenuValidator = [
   body('meals').optional().isObject().withMessage('Meals must be an object'),
   ...mealValidators('meals'),
   body('isActive').optional().isBoolean().withMessage('isActive must be boolean').toBoolean(),
-  body('notes').optional().trim().isLength({ max: 500 }).withMessage('Notes cannot exceed 500 characters'),
+  body('notes')
+    .optional()
+    .trim()
+    .isLength({ max: 500 })
+    .withMessage('Notes cannot exceed 500 characters'),
 ];
 
 export const foodMenuIdValidator = [param('id').isMongoId().withMessage('Invalid food menu ID')];
@@ -52,5 +60,9 @@ export const getFoodMenusQueryValidator = [
   query('day').optional().isIn(DAYS).withMessage('Invalid weekday'),
   query('isActive').optional().isBoolean().withMessage('isActive must be boolean'),
   query('page').optional().isInt({ min: 1 }).withMessage('Page must be positive').toInt(),
-  query('limit').optional().isInt({ min: 1, max: 100 }).withMessage('Limit must be between 1 and 100').toInt(),
+  query('limit')
+    .optional()
+    .isInt({ min: 1, max: 100 })
+    .withMessage('Limit must be between 1 and 100')
+    .toInt(),
 ];

@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import Config from './Config.js';
+import Config from './config.js';
 import logger from './logger.js';
 
 export const ConnectDB = async () => {

@@ -1,6 +1,17 @@
 import mongoose from 'mongoose';
 import Property from './property.model.js';
 import Organization from '../organization/organization.model.js';
+import Room from '../room/room.model.js';
+import Bed from '../bed/bed.model.js';
+import Tenant from '../tenant/tenant.model.js';
+import Rent from '../rent/rent.model.js';
+import Payment from '../payment/payment.model.js';
+import Deposit from '../deposit/deposit.model.js';
+import MeterReading from '../meterReading/meterReading.model.js';
+import ElectricityBill from '../electricBill/electricBill.model.js';
+import Complaint from '../Complaint/Complaint.model.js';
+import FoodMenu from '../foodMenu/foodMenu.model.js';
+import ManagerAssignment from '../managerAssignment/managerAssignment.model.js';
 import { ROLES } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
 
@@ -219,6 +230,28 @@ export const deletePropertyService = async (propertyId, ownerId) => {
 
   if (String(property.ownerId) !== String(ownerId)) {
     throw new ApiError(403, 'Access denied: You do not own this property');
+  }
+
+  const hasDependencies = await Promise.all(
+    [
+      Room,
+      Bed,
+      Tenant,
+      Rent,
+      Payment,
+      Deposit,
+      MeterReading,
+      ElectricityBill,
+      Complaint,
+      FoodMenu,
+      ManagerAssignment,
+    ].map((Model) => Model.exists({ propertyId: property._id })),
+  );
+  if (hasDependencies.some(Boolean)) {
+    throw new ApiError(
+      409,
+      'Cannot delete a property with dependent business records; deactivate it instead',
+    );
   }
 
   await Property.findByIdAndDelete(propertyId);

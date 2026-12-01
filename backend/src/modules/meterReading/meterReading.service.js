@@ -3,10 +3,14 @@ import MeterReading from './meterReading.model.js';
 import ElectricBill from '../electricBill/electricBill.model.js';
 import Property from '../property/property.model.js';
 import Room from '../room/room.model.js';
-import Rent from '../rent/rent.model.js';
+import Tenant from '../tenant/tenant.model.js';
 import User from '../user/user.model.js';
 import { ROLES } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
+import {
+  assertManagerAssignedToProperty,
+  getAssignedPropertyIds,
+} from '../../utils/propertyAccess.js';
 
 const populateReading = (query) =>
   query
@@ -26,7 +30,11 @@ const verifyPropertyAccess = async (propertyId, requester) => {
   }
   if (requester?.role === ROLES.PG_MANAGER) {
     const manager = await User.findById(requester._id).select('organizationId');
-    if (manager?.organizationId && String(manager.organizationId) === String(property.organizationId)) {
+    if (
+      manager?.organizationId &&
+      String(manager.organizationId) === String(property.organizationId)
+    ) {
+      await assertManagerAssignedToProperty(property._id, requester._id);
       return property;
     }
   }
@@ -50,17 +58,18 @@ export const createMeterReadingService = async (requester, payload) => {
     throw new ApiError(400, 'Reading date must be later than the previous reading');
   }
 
-  const currentRent = await Rent.findOne({
+  const tenants = await Tenant.find({
     propertyId: property._id,
     roomId: room._id,
-    status: { $ne: 'cancelled' },
-  }).sort({ billingYear: -1, billingMonth: -1, createdAt: -1 });
+    status: { $in: ['active', 'notice_period'] },
+  }).sort({ checkInDate: -1, createdAt: -1 });
 
   return MeterReading.create({
     organizationId: property.organizationId,
     propertyId: property._id,
     roomId: room._id,
-    tenantId: currentRent?.tenantId || null,
+    tenantId: tenants.length === 1 ? tenants[0]._id : null,
+    tenantIds: tenants.map((tenant) => tenant._id),
     previousReading: previousReadingRecord?.currentReading || 0,
     currentReading: payload.currentReading,
     readingDate,
@@ -72,7 +81,14 @@ export const createMeterReadingService = async (requester, payload) => {
 export const getMeterReadingsService = async (requester, query = {}) => {
   const filter = {};
   if (requester?.role === ROLES.TENANT) {
-    filter.tenantId = requester._id;
+    const tenant = await Tenant.findOne({ userId: requester._id }).select('_id');
+    if (!tenant) {
+      return {
+        meterReadings: [],
+        pagination: { total: 0, page: 1, limit: Number(query.limit) || 10, totalPages: 0 },
+      };
+    }
+    filter.$or = [{ tenantId: tenant._id }, { tenantIds: tenant._id }];
   } else if (requester?.role === ROLES.PG_OWNER) {
     if (query.propertyId) {
       await verifyPropertyAccess(query.propertyId, requester);
@@ -91,6 +107,7 @@ export const getMeterReadingsService = async (requester, query = {}) => {
         return { meterReadings: [], pagination: { total: 0, page: 1, limit: 10, totalPages: 0 } };
       }
       filter.organizationId = manager.organizationId;
+      filter.propertyId = { $in: await getAssignedPropertyIds(requester._id) };
     }
   } else if (requester?.role === ROLES.SUPER_ADMIN) {
     if (query.propertyId) filter.propertyId = query.propertyId;
@@ -111,7 +128,10 @@ export const getMeterReadingsService = async (requester, query = {}) => {
       .limit(limit),
     MeterReading.countDocuments(filter),
   ]);
-  return { meterReadings, pagination: { total, page, limit, totalPages: Math.ceil(total / limit) } };
+  return {
+    meterReadings,
+    pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
+  };
 };
 
 export const getMeterReadingByIdService = async (readingId, requester) => {
@@ -119,7 +139,14 @@ export const getMeterReadingByIdService = async (readingId, requester) => {
   const reading = await populateReading(MeterReading.findById(readingId));
   if (!reading) throw new ApiError(404, 'Meter reading not found');
   if (requester?.role === ROLES.TENANT) {
-    if (String(reading.tenantId) !== String(requester._id)) throw new ApiError(403, 'Access denied');
+    const tenant = await Tenant.findOne({ userId: requester._id }).select('_id');
+    if (
+      !tenant ||
+      (String(reading.tenantId) !== String(tenant._id) &&
+        !(reading.tenantIds || []).some((id) => String(id) === String(tenant._id)))
+    ) {
+      throw new ApiError(403, 'Access denied');
+    }
   } else {
     await verifyPropertyAccess(reading.propertyId?._id || reading.propertyId, requester);
   }

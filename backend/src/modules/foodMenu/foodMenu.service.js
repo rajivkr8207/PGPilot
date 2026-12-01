@@ -1,10 +1,14 @@
 import mongoose from 'mongoose';
 import FoodMenu from './foodMenu.model.js';
 import Property from '../property/property.model.js';
-import Rent from '../rent/rent.model.js';
+import Tenant from '../tenant/tenant.model.js';
 import User from '../user/user.model.js';
 import { ROLES } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
+import {
+  assertManagerAssignedToProperty,
+  getAssignedPropertyIds,
+} from '../../utils/propertyAccess.js';
 
 const populateMenu = (query) =>
   query
@@ -22,7 +26,11 @@ const verifyPropertyAccess = async (propertyId, requester) => {
   }
   if (requester?.role === ROLES.PG_MANAGER) {
     const manager = await User.findById(requester._id).select('organizationId');
-    if (manager?.organizationId && String(manager.organizationId) === String(property.organizationId)) {
+    if (
+      manager?.organizationId &&
+      String(manager.organizationId) === String(property.organizationId)
+    ) {
+      await assertManagerAssignedToProperty(property._id, requester._id);
       return property;
     }
   }
@@ -30,9 +38,9 @@ const verifyPropertyAccess = async (propertyId, requester) => {
 };
 
 const getTenantPropertyIds = async (requester) =>
-  Rent.distinct('propertyId', {
-    tenantId: requester._id,
-    status: { $ne: 'cancelled' },
+  Tenant.distinct('propertyId', {
+    userId: requester._id,
+    status: { $in: ['active', 'notice_period'] },
   });
 
 export const createFoodMenuService = async (requester, payload) => {
@@ -77,6 +85,7 @@ export const getFoodMenusService = async (requester, query = {}) => {
         return { menus: [], pagination: { total: 0, page: 1, limit: 10, totalPages: 0 } };
       }
       filter.organizationId = manager.organizationId;
+      filter.propertyId = { $in: await getAssignedPropertyIds(requester._id) };
     }
   } else if (requester?.role === ROLES.SUPER_ADMIN) {
     if (query.propertyId) filter.propertyId = query.propertyId;
@@ -108,10 +117,10 @@ export const getFoodMenuByIdService = async (menuId, requester) => {
   const propertyId = menu.propertyId?._id || menu.propertyId;
   if (requester?.role === ROLES.TENANT) {
     if (!menu.isActive) throw new ApiError(404, 'Food menu not found');
-    const isTenant = await Rent.exists({
-      tenantId: requester._id,
+    const isTenant = await Tenant.exists({
+      userId: requester._id,
       propertyId,
-      status: { $ne: 'cancelled' },
+      status: { $in: ['active', 'notice_period'] },
     });
     if (!isTenant) throw new ApiError(403, 'Access denied');
   } else {

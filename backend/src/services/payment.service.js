@@ -24,3 +24,10 @@ export const razorPaycreateOrder = async ({ amount, currency = 'INR', receipt, n
     ...(notes ? { notes } : {}),
   });
 };
+
+export const razorPayfetchPayment = async (paymentId) => {
+  if (!paymentId) {
+    throw new ApiError(400, 'Razorpay payment ID is required');
+  }
+  return getRazorpayClient().payments.fetch(paymentId);
+};

@@ -3,11 +3,14 @@ import { ApiResponse } from '../../utils/ApiResponse.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import {
   changeUserPassword,
+  createManagerAccountService,
+  createOwnerAccountService,
   editUserAvatar,
   getUserProfile,
   loginUser,
   logoutUser,
   refreshAccessToken,
+  updateUserByAuthorityService,
 } from './user.service.js';
 
 const parseDurationToMs = (value, fallbackMs) => {
@@ -42,10 +45,7 @@ const getCookieOptions = (maxAge) => {
 
 const setAuthCookies = (res, accessToken, refreshToken) => {
   const accessMaxAge = parseDurationToMs(Config.jwt_access_expires_in, 15 * 60 * 1000);
-  const refreshMaxAge = parseDurationToMs(
-    Config.jwt_refresh_expires_in,
-    7 * 24 * 60 * 60 * 1000,
-  );
+  const refreshMaxAge = parseDurationToMs(Config.jwt_refresh_expires_in, 7 * 24 * 60 * 60 * 1000);
 
   res.cookie('accessToken', accessToken, getCookieOptions(accessMaxAge));
   res.cookie('refreshToken', refreshToken, getCookieOptions(refreshMaxAge));
@@ -56,9 +56,7 @@ const login = asyncHandler(async (req, res) => {
 
   setAuthCookies(res, accessToken, refreshToken);
 
-  return res
-    .status(200)
-    .json(new ApiResponse(200, { user, accessToken, refreshToken }, 'Login successful'));
+  return res.status(200).json(new ApiResponse(200, { user }, 'Login successful'));
 });
 
 const getProfile = asyncHandler(async (req, res) => {
@@ -84,19 +82,14 @@ const refreshToken = asyncHandler(async (req, res) => {
 
   setAuthCookies(res, accessToken, newRefreshToken);
 
-  return res
-    .status(200)
-    .json(
-      new ApiResponse(
-        200,
-        { accessToken, refreshToken: newRefreshToken },
-        'Access token refreshed successfully',
-      ),
-    );
+  return res.status(200).json(new ApiResponse(200, null, 'Access token refreshed successfully'));
 });
 
 const changePassword = asyncHandler(async (req, res) => {
   await changeUserPassword(req.user._id, req.body);
+  const clearOptions = getCookieOptions();
+  res.clearCookie('accessToken', clearOptions);
+  res.clearCookie('refreshToken', clearOptions);
 
   return res.status(200).json(new ApiResponse(200, null, 'Password changed successfully'));
 });
@@ -107,4 +100,29 @@ const editProfile = asyncHandler(async (req, res) => {
   return res.status(200).json(new ApiResponse(200, updatedUser, 'Avatar updated successfully'));
 });
 
-export { login, getProfile, logout, refreshToken, changePassword, editProfile };
+const createOwnerAccount = asyncHandler(async (req, res) => {
+  const result = await createOwnerAccountService(req.body);
+  return res.status(201).json(new ApiResponse(201, result, 'Owner account created successfully'));
+});
+
+const createManagerAccount = asyncHandler(async (req, res) => {
+  const result = await createManagerAccountService(req.user, req.body);
+  return res.status(201).json(new ApiResponse(201, result, 'Manager account created successfully'));
+});
+
+const updateAccount = asyncHandler(async (req, res) => {
+  const user = await updateUserByAuthorityService(req.params.id, req.user, req.body);
+  return res.status(200).json(new ApiResponse(200, user, 'Account updated successfully'));
+});
+
+export {
+  login,
+  getProfile,
+  logout,
+  refreshToken,
+  changePassword,
+  editProfile,
+  createOwnerAccount,
+  createManagerAccount,
+  updateAccount,
+};

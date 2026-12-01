@@ -16,7 +16,9 @@ export const createElectricBill = asyncHandler(async (req, res) => {
 
 export const getElectricBills = asyncHandler(async (req, res) => {
   const result = await getElectricBillsService(req.user, req.query);
-  return res.status(200).json(new ApiResponse(200, result, 'Electricity bills fetched successfully'));
+  return res
+    .status(200)
+    .json(new ApiResponse(200, result, 'Electricity bills fetched successfully'));
 });
 
 export const getElectricBillById = asyncHandler(async (req, res) => {
@@ -31,7 +33,9 @@ export const updateElectricBill = asyncHandler(async (req, res) => {
 
 export const cancelElectricBill = asyncHandler(async (req, res) => {
   const bill = await cancelElectricBillService(req.params.id, req.user);
-  return res.status(200).json(new ApiResponse(200, bill, 'Electricity bill cancelled successfully'));
+  return res
+    .status(200)
+    .json(new ApiResponse(200, bill, 'Electricity bill cancelled successfully'));
 });
 
 export const deleteElectricBill = asyncHandler(async (req, res) => {

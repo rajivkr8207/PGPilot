@@ -66,9 +66,7 @@ export const receiveImage = (req, res, next) => {
   });
 };
 
-const restaurantUploadFields = upload.fields([
-  { name: 'logo', maxCount: 1 },
-]);
+const restaurantUploadFields = upload.fields([{ name: 'logo', maxCount: 1 }]);
 
 export const receiveRestaurantImages = (req, res, next) => {
   restaurantUploadFields(req, res, (err) => {
@@ -86,6 +84,3 @@ export const receiveRestaurantImages = (req, res, next) => {
     next();
   });
 };
-
-
-

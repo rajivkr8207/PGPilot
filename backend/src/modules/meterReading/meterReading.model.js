@@ -28,6 +28,13 @@ const meterReadingSchema = new mongoose.Schema(
       default: null,
     },
 
+    tenantIds: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Tenant',
+      },
+    ],
+
     previousReading: {
       type: Number,
       required: true,
@@ -66,15 +73,12 @@ const meterReadingSchema = new mongoose.Schema(
   {
     timestamps: true,
     versionKey: false,
-  }
+  },
 );
 
 meterReadingSchema.pre('validate', function () {
   if (this.currentReading < this.previousReading) {
-    this.invalidate(
-      'currentReading',
-      'Current reading cannot be less than previous reading'
-    );
+    this.invalidate('currentReading', 'Current reading cannot be less than previous reading');
   } else {
     this.unitsConsumed = this.currentReading - this.previousReading;
   }
@@ -86,9 +90,6 @@ meterReadingSchema.index({
   readingDate: -1,
 });
 
-const MeterReading = mongoose.model(
-  'MeterReading',
-  meterReadingSchema
-);
+const MeterReading = mongoose.model('MeterReading', meterReadingSchema);
 
 export default MeterReading;

@@ -19,9 +19,37 @@ const complaintRoute = express.Router();
 const readers = [ROLES.SUPER_ADMIN, ROLES.PG_OWNER, ROLES.PG_MANAGER, ROLES.TENANT];
 const managers = [ROLES.PG_OWNER, ROLES.PG_MANAGER];
 
-complaintRoute.post('/', verifyJWT, authorizeRoles(ROLES.TENANT), createComplaintValidator, validate, createComplaint);
-complaintRoute.get('/', verifyJWT, authorizeRoles(...readers), getComplaintsQueryValidator, validate, getComplaints);
-complaintRoute.get('/:id', verifyJWT, authorizeRoles(...readers), complaintIdValidator, validate, getComplaintById);
-complaintRoute.patch('/:id', verifyJWT, authorizeRoles(...managers), updateComplaintValidator, validate, updateComplaint);
+complaintRoute.post(
+  '/',
+  verifyJWT,
+  authorizeRoles(ROLES.TENANT),
+  createComplaintValidator,
+  validate,
+  createComplaint,
+);
+complaintRoute.get(
+  '/',
+  verifyJWT,
+  authorizeRoles(...readers),
+  getComplaintsQueryValidator,
+  validate,
+  getComplaints,
+);
+complaintRoute.get(
+  '/:id',
+  verifyJWT,
+  authorizeRoles(...readers),
+  complaintIdValidator,
+  validate,
+  getComplaintById,
+);
+complaintRoute.patch(
+  '/:id',
+  verifyJWT,
+  authorizeRoles(...managers),
+  updateComplaintValidator,
+  validate,
+  updateComplaint,
+);
 
 export default complaintRoute;

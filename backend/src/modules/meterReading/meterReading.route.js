@@ -20,10 +20,45 @@ const meterReadingRoute = express.Router();
 const readers = [ROLES.SUPER_ADMIN, ROLES.PG_OWNER, ROLES.PG_MANAGER, ROLES.TENANT];
 const managers = [ROLES.PG_OWNER, ROLES.PG_MANAGER];
 
-meterReadingRoute.post('/', verifyJWT, authorizeRoles(...managers), createMeterReadingValidator, validate, createMeterReading);
-meterReadingRoute.get('/', verifyJWT, authorizeRoles(...readers), getMeterReadingsQueryValidator, validate, getMeterReadings);
-meterReadingRoute.get('/:id', verifyJWT, authorizeRoles(...readers), meterReadingIdValidator, validate, getMeterReadingById);
-meterReadingRoute.patch('/:id', verifyJWT, authorizeRoles(...managers), updateMeterReadingValidator, validate, updateMeterReading);
-meterReadingRoute.delete('/:id', verifyJWT, authorizeRoles(...managers), meterReadingIdValidator, validate, deleteMeterReading);
+meterReadingRoute.post(
+  '/',
+  verifyJWT,
+  authorizeRoles(...managers),
+  createMeterReadingValidator,
+  validate,
+  createMeterReading,
+);
+meterReadingRoute.get(
+  '/',
+  verifyJWT,
+  authorizeRoles(...readers),
+  getMeterReadingsQueryValidator,
+  validate,
+  getMeterReadings,
+);
+meterReadingRoute.get(
+  '/:id',
+  verifyJWT,
+  authorizeRoles(...readers),
+  meterReadingIdValidator,
+  validate,
+  getMeterReadingById,
+);
+meterReadingRoute.patch(
+  '/:id',
+  verifyJWT,
+  authorizeRoles(...managers),
+  updateMeterReadingValidator,
+  validate,
+  updateMeterReading,
+);
+meterReadingRoute.delete(
+  '/:id',
+  verifyJWT,
+  authorizeRoles(...managers),
+  meterReadingIdValidator,
+  validate,
+  deleteMeterReading,
+);
 
 export default meterReadingRoute;

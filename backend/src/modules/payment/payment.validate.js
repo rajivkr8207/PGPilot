@@ -1,7 +1,7 @@
 import { body, param, query } from 'express-validator';
 
 const PAYMENT_TYPES = ['rent', 'electricity', 'other'];
-const PAYMENT_METHODS = ['cash', 'upi', 'bank_transfer', 'card', 'online'];
+const PAYMENT_METHODS = ['cash', 'upi', 'bank_transfer', 'card'];
 const PAYMENT_STATUSES = ['pending', 'success', 'failed', 'refunded'];
 
 export const createPaymentValidator = [
@@ -44,7 +44,7 @@ export const createPaymentValidator = [
     .notEmpty()
     .withMessage('Payment method is required')
     .isIn(PAYMENT_METHODS)
-    .withMessage('Payment method must be cash, upi, bank_transfer, card, or online'),
+    .withMessage('Manual payment method must be cash, upi, bank_transfer, or card'),
 
   body('transactionId')
     .optional({ nullable: true, values: 'falsy' })

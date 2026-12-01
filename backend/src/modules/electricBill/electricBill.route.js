@@ -21,11 +21,53 @@ const electricBillRoute = express.Router();
 const readers = [ROLES.SUPER_ADMIN, ROLES.PG_OWNER, ROLES.PG_MANAGER, ROLES.TENANT];
 const managers = [ROLES.PG_OWNER, ROLES.PG_MANAGER];
 
-electricBillRoute.post('/', verifyJWT, authorizeRoles(...managers), createElectricBillValidator, validate, createElectricBill);
-electricBillRoute.get('/', verifyJWT, authorizeRoles(...readers), getElectricBillsQueryValidator, validate, getElectricBills);
-electricBillRoute.get('/:id', verifyJWT, authorizeRoles(...readers), electricBillIdValidator, validate, getElectricBillById);
-electricBillRoute.patch('/:id', verifyJWT, authorizeRoles(...managers), updateElectricBillValidator, validate, updateElectricBill);
-electricBillRoute.patch('/:id/cancel', verifyJWT, authorizeRoles(...managers), electricBillIdValidator, validate, cancelElectricBill);
-electricBillRoute.delete('/:id', verifyJWT, authorizeRoles(...managers), electricBillIdValidator, validate, deleteElectricBill);
+electricBillRoute.post(
+  '/',
+  verifyJWT,
+  authorizeRoles(...managers),
+  createElectricBillValidator,
+  validate,
+  createElectricBill,
+);
+electricBillRoute.get(
+  '/',
+  verifyJWT,
+  authorizeRoles(...readers),
+  getElectricBillsQueryValidator,
+  validate,
+  getElectricBills,
+);
+electricBillRoute.get(
+  '/:id',
+  verifyJWT,
+  authorizeRoles(...readers),
+  electricBillIdValidator,
+  validate,
+  getElectricBillById,
+);
+electricBillRoute.patch(
+  '/:id',
+  verifyJWT,
+  authorizeRoles(...managers),
+  updateElectricBillValidator,
+  validate,
+  updateElectricBill,
+);
+electricBillRoute.patch(
+  '/:id/cancel',
+  verifyJWT,
+  authorizeRoles(...managers),
+  electricBillIdValidator,
+  validate,
+  cancelElectricBill,
+);
+electricBillRoute.delete(
+  '/:id',
+  verifyJWT,
+  authorizeRoles(...managers),
+  electricBillIdValidator,
+  validate,
+  deleteElectricBill,
+);
 
 export default electricBillRoute;

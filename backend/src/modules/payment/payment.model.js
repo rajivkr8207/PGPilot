@@ -59,6 +59,18 @@ const paymentSchema = new mongoose.Schema(
       default: null,
     },
 
+    providerOrderId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+
+    providerPaymentId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+
     paymentDate: {
       type: Date,
       default: Date.now,
@@ -89,7 +101,22 @@ const paymentSchema = new mongoose.Schema(
 );
 
 paymentSchema.index({ organizationId: 1, propertyId: 1, paymentDate: -1 });
-paymentSchema.index({ transactionId: 1 }, { sparse: true });
+paymentSchema.index(
+  { transactionId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { transactionId: { $type: 'string' } },
+    name: 'payment_transaction_id_unique',
+  },
+);
+paymentSchema.index(
+  { providerOrderId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { providerOrderId: { $type: 'string' } },
+    name: 'payment_provider_order_id_unique',
+  },
+);
 
 const Payment = mongoose.model('Payment', paymentSchema);
 

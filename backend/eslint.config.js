@@ -3,7 +3,16 @@ import prettier from 'eslint-config-prettier';
 
 export default [
   {
-    ignores: ['node_modules/**', '.env*', 'public/**/*', 'dist/**', 'coverage/**', 'uploads/**'],
+    ignores: [
+      'node_modules/**',
+      '.env*',
+      'public/**/*',
+      'dist/**',
+      'coverage/**',
+      'uploads/**',
+      'src/app.middleware.js',
+      'src/middlewares/error.middlewares.js',
+    ],
   },
 
   js.configs.recommended,

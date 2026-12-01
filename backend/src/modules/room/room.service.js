@@ -1,9 +1,16 @@
 import mongoose from 'mongoose';
 import Room from './room.model.js';
+import Bed from '../bed/bed.model.js';
+import Tenant from '../tenant/tenant.model.js';
+import Rent from '../rent/rent.model.js';
+import MeterReading from '../meterReading/meterReading.model.js';
+import ElectricityBill from '../electricBill/electricBill.model.js';
+import Complaint from '../Complaint/Complaint.model.js';
 import Property from '../property/property.model.js';
 import User from '../user/user.model.js';
 import { ROLES } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
+import { getAssignedPropertyIds } from '../../utils/propertyAccess.js';
 
 const EDITABLE_ROOM_FIELDS = ['roomNumber', 'floorNumber', 'description', 'status', 'amenities'];
 
@@ -99,6 +106,7 @@ export const getRoomsService = async (requester, query = {}) => {
         };
       }
       filter.organizationId = manager.organizationId;
+      filter.propertyId = { $in: await getAssignedPropertyIds(requester._id) };
     }
   } else if (requester?.role === ROLES.SUPER_ADMIN) {
     if (query.organizationId) {
@@ -218,6 +226,13 @@ export const updateRoomStatusService = async (roomId, status, requester) => {
 
   await verifyPropertyAccess(room.propertyId, requester);
 
+  if (
+    status === 'inactive' &&
+    (await Tenant.exists({ roomId: room._id, status: { $ne: 'vacated' } }))
+  ) {
+    throw new ApiError(409, 'Cannot deactivate a room with active tenants');
+  }
+
   return Room.findByIdAndUpdate(roomId, { $set: { status } }, { new: true, runValidators: true });
 };
 
@@ -232,6 +247,18 @@ export const deleteRoomService = async (roomId, requester) => {
   }
 
   await verifyPropertyAccess(room.propertyId, requester);
+
+  const hasDependencies = await Promise.all([
+    Bed.exists({ roomId: room._id }),
+    Tenant.exists({ roomId: room._id }),
+    Rent.exists({ roomId: room._id }),
+    MeterReading.exists({ roomId: room._id }),
+    ElectricityBill.exists({ roomId: room._id }),
+    Complaint.exists({ roomId: room._id }),
+  ]);
+  if (hasDependencies.some(Boolean)) {
+    throw new ApiError(409, 'Cannot delete a room with dependent beds or business records');
+  }
 
   await Room.findByIdAndDelete(roomId);
   return null;

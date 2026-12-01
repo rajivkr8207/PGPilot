@@ -16,9 +16,12 @@ const Config = {
 
   frontend_url: process.env.FRONTEND_URL,
 
-  razorpay_key_id: process.env.RAZORPAY_KEY_ID,
-  razorpay_key_secret: process.env.RAZORPAY_KEY_SECRET
+  smtp_host: process.env.SMTP_HOST,
+  smtp_user: process.env.SMTP_USER,
+  smtp_pass: process.env.SMTP_PASS,
 
+  razorpay_key_id: process.env.RAZORPAY_KEY_ID,
+  razorpay_key_secret: process.env.RAZORPAY_KEY_SECRET,
 };
 
 export default Config;

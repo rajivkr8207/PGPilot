@@ -46,15 +46,7 @@ const complaintSchema = new mongoose.Schema(
 
     category: {
       type: String,
-      enum: [
-        'electricity',
-        'water',
-        'cleaning',
-        'food',
-        'maintenance',
-        'internet',
-        'other',
-      ],
+      enum: ['electricity', 'water', 'cleaning', 'food', 'maintenance', 'internet', 'other'],
       required: true,
     },
 
@@ -66,12 +58,7 @@ const complaintSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: [
-        'open',
-        'in_progress',
-        'resolved',
-        'rejected',
-      ],
+      enum: ['open', 'in_progress', 'resolved', 'rejected'],
       default: 'open',
     },
 
@@ -114,7 +101,7 @@ const complaintSchema = new mongoose.Schema(
   {
     timestamps: true,
     versionKey: false,
-  }
+  },
 );
 
 complaintSchema.index({
@@ -124,9 +111,6 @@ complaintSchema.index({
   createdAt: -1,
 });
 
-const Complaint = mongoose.model(
-  'Complaint',
-  complaintSchema
-);
+const Complaint = mongoose.model('Complaint', complaintSchema);
 
 export default Complaint;

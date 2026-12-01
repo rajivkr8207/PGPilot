@@ -5,6 +5,4 @@ export const ROLES = Object.freeze({
   TENANT: 'tenant',
 });
 
-export const ROLE_VALUES = Object.freeze(
-  Object.values(ROLES)
-);
+export const ROLE_VALUES = Object.freeze(Object.values(ROLES));
