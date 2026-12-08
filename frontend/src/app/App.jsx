@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useSelector } from "react-redux";
 import { toast } from "react-toastify";
-import Dashboard from "../features/dashboard/Dashboard.jsx";
+import AppRoutes from "../routes/AppRoutes.jsx";
 
 function App() {
   const theme = useSelector((state) => state.theme.mode);
@@ -21,7 +21,7 @@ function App() {
     return () => window.removeEventListener("pgpilot:toast", showToast);
   }, []);
 
-  return <Dashboard />;
+  return <AppRoutes />;
 }
 
 export default App;

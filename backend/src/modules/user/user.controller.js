@@ -52,6 +52,7 @@ const setAuthCookies = (res, accessToken, refreshToken) => {
 };
 
 const login = asyncHandler(async (req, res) => {
+  console.log('Login request body:', req.body); // Debugging line to log the request body
   const { user, accessToken, refreshToken } = await loginUser(req.body);
 
   setAuthCookies(res, accessToken, refreshToken);

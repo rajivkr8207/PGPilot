@@ -1,4 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from "react";
+import { useDispatch } from "react-redux";
+import { useNavigate } from "react-router";
 import {
   ArrowDownRight,
   ArrowRight,
@@ -26,6 +28,7 @@ import {
 import { ROLE_LABELS, ROLES } from "../../constants/roles.js";
 import Sidebar from "../../components/layout/Sidebar.jsx";
 import Topbar from "../../components/layout/Topbar.jsx";
+import { logout } from "../auth/authThunk.js";
 import "./Dashboard.css";
 
 const RevenueChart = lazy(() => import("./RevenueChart.jsx"));
@@ -270,11 +273,23 @@ function DashboardContent({ role, data, onAction }) {
 }
 
 function Dashboard() {
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
   const [role, setRole] = useState(ROLES.PG_OWNER);
   const [activeNav, setActiveNav] = useState("Overview");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const data = useMemo(() => dashboardData[role], [role]);
   const onAction = (message) => window.dispatchEvent(new CustomEvent("pgpilot:toast", { detail: message }));
+  const signOut = async () => {
+    try {
+      await dispatch(logout()).unwrap();
+      navigate("/login", { replace: true });
+    } catch (error) {
+      window.dispatchEvent(new CustomEvent("pgpilot:toast", {
+        detail: `Unable to sign out: ${error || "Please try again."}`,
+      }));
+    }
+  };
 
   const selectRole = (nextRole) => {
     setRole(nextRole);
@@ -293,6 +308,7 @@ function Dashboard() {
         onNavigate={(item) => { setActiveNav(item); setMobileNavOpen(false); }}
         mobileOpen={mobileNavOpen}
         onClose={() => setMobileNavOpen(false)}
+        onSignOut={signOut}
       />
       {mobileNavOpen && <button className="drawer-backdrop" onClick={() => setMobileNavOpen(false)} aria-label="Close navigation" />}
       <div className="workspace">

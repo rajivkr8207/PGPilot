@@ -48,7 +48,7 @@ const navigationByRole = {
   ],
 };
 
-function Sidebar({ role, roleLabel, activeNav, onNavigate, mobileOpen, onClose }) {
+function Sidebar({ role, roleLabel, activeNav, onNavigate, mobileOpen, onClose, onSignOut }) {
   const navItems = navigationByRole[role];
   return (
     <aside className={`sidebar ${mobileOpen ? "sidebar--open" : ""}`} aria-label="Main navigation">
@@ -81,7 +81,7 @@ function Sidebar({ role, roleLabel, activeNav, onNavigate, mobileOpen, onClose }
       </div>
       <div className="sidebar-bottom">
         <button className="sidebar-link" onClick={() => window.dispatchEvent(new CustomEvent("pgpilot:toast", { detail: "Opening settings" }))}><Settings size={18} /><span>Settings</span></button>
-        <button className="sidebar-link" onClick={() => window.dispatchEvent(new CustomEvent("pgpilot:toast", { detail: "You’re already securely signed in" }))}><LogOut size={18} /><span>Sign out</span></button>
+        <button className="sidebar-link" onClick={onSignOut}><LogOut size={18} /><span>Sign out</span></button>
       </div>
       <div className="sidebar-version"><ShieldCheck size={14} /> Your data is secure</div>
     </aside>

@@ -90,38 +90,30 @@ export const updateAccountValidation = [
 ];
 
 export const loginValidation = [
-  body('username')
-    .optional({ values: 'falsy' })
-    .trim()
-    .matches(/^[a-zA-Z0-9._-]{3,30}$/)
-    .withMessage('Please provide a valid username')
-    .toLowerCase(),
-
-  body('email')
-    .optional({ values: 'falsy' })
-    .trim()
-    .isEmail()
-    .withMessage('Please provide a valid email address')
-    .normalizeEmail(),
-
-  body('phone')
-    .optional({ values: 'falsy' })
-    .trim()
-    .matches(/^\+?[0-9]{10,15}$/)
-    .withMessage('Please provide a valid phone number'),
-
-  body().custom((value) => {
-    if (!value?.email && !value?.phone && !value?.username) {
-      throw new Error('Username, email, or phone is required');
-    }
-    return true;
-  }),
-
-  body('password')
-    .notEmpty()
-    .withMessage('Password is required')
+  body('identifier')
     .isString()
-    .withMessage('Password must be a string'),
+    .withMessage('Username, email, or phone is required')
+    .bail()
+    .trim()
+    .notEmpty()
+    .withMessage('Username, email, or phone is required')
+    .bail()
+    .custom((identifier) => {
+      const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier);
+      const isPhone = /^\+?[0-9]{10,15}$/.test(identifier);
+      const isUsername = /^[a-zA-Z0-9._-]{3,30}$/.test(identifier);
+
+      if (!isEmail && !isPhone && !isUsername) {
+        throw new Error('Please provide a valid username, email, or phone number');
+      }
+      return true;
+    }),
+  body('password')
+    .isString()
+    .withMessage('Password must be a string')
+    .bail()
+    .notEmpty()
+    .withMessage('Password is required'),
 ];
 
 export const refreshTokenValidation = [
@@ -136,16 +128,18 @@ export const refreshTokenValidation = [
 
 export const changePasswordValidation = [
   body('currentPassword')
-    .notEmpty()
-    .withMessage('Current password is required')
     .isString()
-    .withMessage('Current password must be a string'),
-
-  body('newPassword')
+    .withMessage('Current password must be a string')
+    .bail()
     .notEmpty()
-    .withMessage('New password is required')
+    .withMessage('Current password is required'),
+  body('newPassword')
     .isString()
     .withMessage('New password must be a string')
+    .bail()
+    .notEmpty()
+    .withMessage('New password is required')
+    .bail()
     .isLength({ min: 8 })
     .withMessage('New password must be at least 8 characters long')
     .custom((value, { req }) => {

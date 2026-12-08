@@ -198,13 +198,13 @@ export const updateUserByAuthorityService = async (userId, requester, payload) =
   }
 };
 
-export const loginUser = async ({ email, phone, username, password }) => {
-  const filter = email
-    ? { email: email.toLowerCase().trim() }
-    : phone
-      ? { phone: String(phone).trim() }
+export const loginUser = async ({ identifier, password }) => {
+  const filter = identifier.includes('@')
+    ? { email: identifier.toLowerCase().trim() }
+    : identifier.match(/^\+?[0-9]{10,15}$/)
+      ? { phone: String(identifier).trim() }
       : {
-          username: String(username || '')
+          username: String(identifier || '')
             .toLowerCase()
             .trim(),
         };
