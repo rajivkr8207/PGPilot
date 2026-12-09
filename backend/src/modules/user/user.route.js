@@ -19,14 +19,13 @@ import {
   createOwnerAccountValidation,
   changePasswordValidation,
   loginValidation,
-  refreshTokenValidation,
   updateAccountValidation,
 } from './user.validate.js';
 
 const userRoute = express.Router();
 
 userRoute.post('/login', loginValidation, validate, login);
-userRoute.post('/refresh-token', refreshTokenValidation, validate, refreshToken);
+userRoute.post('/refresh-token', refreshToken);
 userRoute.post(
   '/owners',
   verifyJWT,

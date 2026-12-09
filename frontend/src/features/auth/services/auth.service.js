@@ -9,11 +9,7 @@ const registrationEndpoints = {
 
 export const authService = {
   async login({ identifier, password }) {
-    const credentials = { password };
-    if (identifier.includes("@")) credentials.email = identifier;
-    else if (/^\+?\d{10,15}$/.test(identifier)) credentials.phone = identifier;
-    else credentials.username = identifier;
-
+    const credentials = { password, identifier };
     const response = await api.post("/users/login", credentials);
     return getResponseData(response)?.user;
   },
@@ -23,7 +19,6 @@ export const authService = {
     if (!endpoint) {
       throw new Error("Choose an owner or manager account type.");
     }
-
     const response = await api.post(endpoint, payload);
     return getResponseData(response);
   },

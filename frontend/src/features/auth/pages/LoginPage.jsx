@@ -1,6 +1,7 @@
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { Building2 } from "lucide-react";
 import { useSelector } from "react-redux";
+import { ROLES } from "../../../constants/roles.js";
 import Button from "../../../components/common/Button.jsx";
 import InputField from "../../../components/common/InputField.jsx";
 import { useLoginForm } from "../hooks/useAuthForms.js";
@@ -9,15 +10,18 @@ function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, status, error } = useSelector((state) => state.auth);
+  const redirectPath =
+    location.state?.from?.pathname ||
+    (user?.role === ROLES.SUPER_ADMIN ? "/superadmin/dashboard" : "/");
   const {
     registerField,
     errors,
     isSubmitting,
     handleSubmit,
-  } = useLoginForm(() => navigate(location.state?.from?.pathname || "/", { replace: true }));
+  } = useLoginForm(() => navigate(redirectPath, { replace: true }));
 
   if (user && status === "authenticated") {
-    return <Navigate to="/" replace />;
+    return <Navigate to={redirectPath} replace />;
   }
 
   return (

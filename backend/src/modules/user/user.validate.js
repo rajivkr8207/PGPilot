@@ -116,15 +116,7 @@ export const loginValidation = [
     .withMessage('Password is required'),
 ];
 
-export const refreshTokenValidation = [
-  body('refreshToken')
-    .optional()
-    .isString()
-    .withMessage('Refresh token must be a string')
-    .trim()
-    .notEmpty()
-    .withMessage('Refresh token cannot be empty'),
-];
+
 
 export const changePasswordValidation = [
   body('currentPassword')
