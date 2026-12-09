@@ -14,7 +14,7 @@ export function useLoginForm(onSuccess) {
   const submitLogin = async ({ identifier, password }) => {
     dispatch(clearAuthError());
     const result = await dispatch(login({ identifier: identifier.trim(), password }));
-    if (login.fulfilled.match(result)) onSuccess?.();
+    if (login.fulfilled.match(result)) onSuccess?.(result.payload);
   };
 
   return {

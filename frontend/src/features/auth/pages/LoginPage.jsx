@@ -10,15 +10,26 @@ function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, status, error } = useSelector((state) => state.auth);
+  const dashboardPathForRole = (role) => {
+    if (role === ROLES.SUPER_ADMIN) return "/superadmin/dashboard";
+    if (role === ROLES.PG_OWNER) return "/owner/dashboard";
+    if (role === ROLES.PG_MANAGER) return "/manager/dashboard";
+    return "/";
+  };
   const redirectPath =
     location.state?.from?.pathname ||
-    (user?.role === ROLES.SUPER_ADMIN ? "/superadmin/dashboard" : "/");
+    dashboardPathForRole(user?.role);
   const {
     registerField,
     errors,
     isSubmitting,
     handleSubmit,
-  } = useLoginForm(() => navigate(redirectPath, { replace: true }));
+  } = useLoginForm((authenticatedUser) =>
+    navigate(
+      location.state?.from?.pathname || dashboardPathForRole(authenticatedUser?.role),
+      { replace: true },
+    ),
+  );
 
   if (user && status === "authenticated") {
     return <Navigate to={redirectPath} replace />;
