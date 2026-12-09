@@ -1,5 +1,39 @@
 import mongoose from 'mongoose';
 
+const assignmentHistorySchema = new mongoose.Schema(
+  {
+    propertyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Property',
+      required: true,
+    },
+    roomId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Room',
+      required: true,
+    },
+    bedId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Bed',
+      required: true,
+    },
+    checkInDate: {
+      type: Date,
+      required: true,
+    },
+    checkOutDate: {
+      type: Date,
+      required: true,
+    },
+    monthlyRent: {
+      type: Number,
+      required: true,
+      min: 1,
+    },
+  },
+  { _id: false, versionKey: false },
+);
+
 const tenantSchema = new mongoose.Schema(
   {
     organizationId: {
@@ -108,6 +142,8 @@ const tenantSchema = new mongoose.Schema(
       trim: true,
       maxlength: 500,
     },
+
+    assignmentHistory: { type: [assignmentHistorySchema], default: [] },
   },
   {
     timestamps: true,

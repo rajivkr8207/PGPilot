@@ -100,6 +100,21 @@ export const updateTenantValidator = [
   body('notes').optional().trim().isLength({ max: 500 }),
 ];
 
+export const transferTenantValidator = [
+  param('id').isMongoId().withMessage('Invalid tenant ID'),
+  body('bedId').isMongoId().withMessage('Invalid destination bed ID'),
+  body('transferDate')
+    .optional()
+    .isISO8601()
+    .withMessage('Transfer date must be valid')
+    .toDate(),
+  body('monthlyRent')
+    .optional()
+    .isFloat({ min: 1 })
+    .withMessage('Monthly rent must be at least 1')
+    .toFloat(),
+];
+
 export const tenantIdValidator = [param('id').isMongoId().withMessage('Invalid tenant ID')];
 
 export const getTenantsQueryValidator = [

@@ -45,7 +45,7 @@ function ManagerSidebar({
         />
       )}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-slate-950 px-4 py-5 text-white transition-transform duration-200 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col overflow-y-auto bg-slate-950 px-4 py-5 text-white transition-transform duration-200 lg:translate-x-0 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
         aria-label="Manager navigation"
@@ -77,6 +77,7 @@ function ManagerSidebar({
                   ? "bg-emerald-600 text-white"
                   : "text-slate-300 hover:bg-slate-800 hover:text-white"
               }`}
+              aria-current={activeSection === id ? "page" : undefined}
             >
               <Icon size={17} /> {label}
             </button>

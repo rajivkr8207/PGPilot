@@ -10,7 +10,10 @@ import Property from '../property/property.model.js';
 import User from '../user/user.model.js';
 import { ROLES } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
-import { getAssignedPropertyIds } from '../../utils/propertyAccess.js';
+import {
+  assertManagerAssignedToProperty,
+  getAssignedPropertyIds,
+} from '../../utils/propertyAccess.js';
 
 const EDITABLE_ROOM_FIELDS = ['roomNumber', 'floorNumber', 'description', 'status', 'amenities'];
 
@@ -45,10 +48,26 @@ const verifyPropertyAccess = async (propertyId, requester) => {
     ) {
       throw new ApiError(403, 'Access denied: Property is outside your organization');
     }
+    await assertManagerAssignedToProperty(property._id, requester._id);
     return property;
   }
 
   throw new ApiError(403, 'Access denied');
+};
+
+const assertRoomStatusCanBeSet = async (room, status) => {
+  if (
+    status === 'inactive' &&
+    (await Tenant.exists({ roomId: room._id, status: { $ne: 'vacated' } }))
+  ) {
+    throw new ApiError(409, 'Cannot deactivate a room with active tenants');
+  }
+  if (
+    status === 'maintenance' &&
+    (await Tenant.exists({ roomId: room._id, status: { $in: ['active', 'notice_period'] } }))
+  ) {
+    throw new ApiError(409, 'Cannot mark a room for maintenance while tenants are assigned');
+  }
 };
 
 export const createRoomService = async (requester, payload) => {
@@ -199,6 +218,10 @@ export const updateRoomService = async (roomId, requester, payload) => {
 
   await verifyPropertyAccess(room.propertyId, requester);
 
+  if (updateData.status !== undefined) {
+    await assertRoomStatusCanBeSet(room, updateData.status);
+  }
+
   if (updateData.roomNumber) {
     const duplicate = await Room.findOne({
       _id: { $ne: room._id },
@@ -226,12 +249,7 @@ export const updateRoomStatusService = async (roomId, status, requester) => {
 
   await verifyPropertyAccess(room.propertyId, requester);
 
-  if (
-    status === 'inactive' &&
-    (await Tenant.exists({ roomId: room._id, status: { $ne: 'vacated' } }))
-  ) {
-    throw new ApiError(409, 'Cannot deactivate a room with active tenants');
-  }
+  await assertRoomStatusCanBeSet(room, status);
 
   return Room.findByIdAndUpdate(roomId, { $set: { status } }, { new: true, runValidators: true });
 };

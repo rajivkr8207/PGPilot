@@ -16,7 +16,10 @@ const populateTenant = (query) =>
     .populate('userId', 'name email phone avatar isActive')
     .populate('propertyId', 'name city')
     .populate('roomId', 'roomNumber floorNumber')
-    .populate('bedId', 'bedNumber bedType monthlyRent status');
+    .populate('bedId', 'bedNumber bedType monthlyRent status')
+    .populate('assignmentHistory.propertyId', 'name city')
+    .populate('assignmentHistory.roomId', 'roomNumber floorNumber')
+    .populate('assignmentHistory.bedId', 'bedNumber bedType monthlyRent');
 
 const verifyPropertyAccess = async (propertyId, requester) => {
   if (!mongoose.isValidObjectId(propertyId)) throw new ApiError(400, 'Invalid property ID');
@@ -248,6 +251,10 @@ export const updateTenantService = async (tenantId, requester, payload) => {
         const isCurrentlyActive = tenant.status !== 'vacated';
         const willBeActive = payload.status !== 'vacated';
         if (isCurrentlyActive && !willBeActive) {
+          const checkoutDate = payload.actualCheckOutDate || new Date();
+          if (checkoutDate < tenant.checkInDate || checkoutDate > new Date()) {
+            throw new ApiError(400, 'Actual check-out date must be between check-in and today');
+          }
           const otherOccupant = await Tenant.exists({
             _id: { $ne: tenant._id },
             bedId: tenant.bedId,
@@ -260,7 +267,7 @@ export const updateTenantService = async (tenantId, requester, payload) => {
             { new: true, session },
           );
           if (!releasedBed) throw new ApiError(409, 'Tenant bed is not marked as occupied');
-          tenant.actualCheckOutDate = payload.actualCheckOutDate || new Date();
+          tenant.actualCheckOutDate = checkoutDate;
         } else if (!isCurrentlyActive && willBeActive) {
           const reservedBed = await Bed.findOneAndUpdate(
             { _id: tenant.bedId, status: 'available' },
@@ -276,6 +283,12 @@ export const updateTenantService = async (tenantId, requester, payload) => {
         if (tenant.status !== 'vacated' && payload.actualCheckOutDate) {
           throw new ApiError(400, 'Actual check-out date is only valid for a vacated tenant');
         }
+        if (
+          payload.actualCheckOutDate &&
+          (payload.actualCheckOutDate < tenant.checkInDate || payload.actualCheckOutDate > new Date())
+        ) {
+          throw new ApiError(400, 'Actual check-out date must be between check-in and today');
+        }
         tenant.actualCheckOutDate = payload.actualCheckOutDate;
         changed = true;
       }
@@ -287,4 +300,111 @@ export const updateTenantService = async (tenantId, requester, payload) => {
     await session.endSession();
   }
   return populateTenant(Tenant.findById(tenantId));
+};
+
+export const transferTenantService = async (tenantId, requester, payload) => {
+  if (!mongoose.isValidObjectId(tenantId)) throw new ApiError(400, 'Invalid tenant ID');
+  const session = await mongoose.startSession();
+  let updatedTenantId;
+  try {
+    await session.withTransaction(async () => {
+      const tenant = await Tenant.findById(tenantId).session(session);
+      if (!tenant) throw new ApiError(404, 'Tenant not found');
+      if (!['active', 'notice_period'].includes(tenant.status)) {
+        throw new ApiError(409, 'Only current tenants can be transferred');
+      }
+
+      const sourceProperty = await verifyPropertyAccess(tenant.propertyId, requester);
+      const currentBed = await Bed.findById(tenant.bedId).session(session);
+      if (
+        !currentBed ||
+        String(currentBed.propertyId) !== String(sourceProperty._id) ||
+        String(currentBed.roomId) !== String(tenant.roomId)
+      ) {
+        throw new ApiError(409, 'Current tenant bed has an invalid room or property assignment');
+      }
+
+      const destinationBed = await Bed.findById(payload.bedId).session(session);
+      if (!destinationBed) throw new ApiError(404, 'Destination bed not found');
+      if (String(destinationBed._id) === String(tenant.bedId)) {
+        throw new ApiError(400, 'Choose a different destination bed');
+      }
+
+      const destinationProperty = await verifyPropertyAccess(destinationBed.propertyId, requester);
+      if (
+        String(destinationProperty.organizationId) !== String(tenant.organizationId) ||
+        String(destinationBed.organizationId) !== String(destinationProperty.organizationId)
+      ) {
+        throw new ApiError(403, 'Tenant transfers must stay within the same organization');
+      }
+      const destinationRoom = await Room.findById(destinationBed.roomId).session(session);
+      if (
+        !destinationRoom ||
+        String(destinationRoom.propertyId) !== String(destinationProperty._id) ||
+        String(destinationRoom.organizationId) !== String(destinationProperty.organizationId)
+      ) {
+        throw new ApiError(400, 'Destination bed has an invalid room assignment');
+      }
+      if (destinationRoom.status !== 'active') {
+        throw new ApiError(409, 'Destination room is not available for tenant assignments');
+      }
+
+      const existingOccupant = await Tenant.exists({
+        _id: { $ne: tenant._id },
+        bedId: destinationBed._id,
+        status: { $in: ['active', 'notice_period'] },
+      }).session(session);
+      if (existingOccupant) throw new ApiError(409, 'Destination bed already has an active tenant');
+
+      const transferDate = payload.transferDate || new Date();
+      if (transferDate < tenant.checkInDate || transferDate > new Date()) {
+        throw new ApiError(400, 'Transfer date must be between check-in and today');
+      }
+      const reservedBed = await Bed.findOneAndUpdate(
+        {
+          _id: destinationBed._id,
+          propertyId: destinationProperty._id,
+          roomId: destinationRoom._id,
+          status: 'available',
+        },
+        { $set: { status: 'occupied' } },
+        { new: true, session },
+      );
+      if (!reservedBed) throw new ApiError(409, 'Destination bed is no longer available');
+
+      const releasedBed = await Bed.findOneAndUpdate(
+        {
+          _id: tenant.bedId,
+          propertyId: tenant.propertyId,
+          roomId: tenant.roomId,
+          status: 'occupied',
+        },
+        { $set: { status: 'available' } },
+        { new: true, session },
+      );
+      if (!releasedBed) throw new ApiError(409, 'Current tenant bed is not marked as occupied');
+
+      tenant.assignmentHistory.push({
+        propertyId: sourceProperty._id,
+        roomId: tenant.roomId,
+        bedId: tenant.bedId,
+        checkInDate: tenant.checkInDate,
+        checkOutDate: transferDate,
+        monthlyRent: tenant.monthlyRent,
+      });
+      tenant.propertyId = destinationProperty._id;
+      tenant.roomId = destinationRoom._id;
+      tenant.bedId = reservedBed._id;
+      tenant.checkInDate = transferDate;
+      tenant.monthlyRent = payload.monthlyRent ?? reservedBed.monthlyRent;
+      await tenant.save({ session });
+      updatedTenantId = tenant._id;
+    });
+  } catch (error) {
+    if (error?.code === 11000) throw new ApiError(409, 'Destination bed is already assigned');
+    throw error;
+  } finally {
+    await session.endSession();
+  }
+  return populateTenant(Tenant.findById(updatedTenantId));
 };

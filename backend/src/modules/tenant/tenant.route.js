@@ -7,12 +7,14 @@ import {
   getMyTenantProfile,
   getTenantById,
   getTenants,
+  transferTenant,
   updateTenant,
 } from './tenant.controller.js';
 import {
   createTenantValidator,
   getTenantsQueryValidator,
   tenantIdValidator,
+  transferTenantValidator,
   updateTenantValidator,
 } from './tenant.validate.js';
 
@@ -52,6 +54,14 @@ tenantRoute.patch(
   updateTenantValidator,
   validate,
   updateTenant,
+);
+tenantRoute.post(
+  '/:id/transfer',
+  verifyJWT,
+  authorizeRoles(...managers),
+  transferTenantValidator,
+  validate,
+  transferTenant,
 );
 
 export default tenantRoute;

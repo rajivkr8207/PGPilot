@@ -12,7 +12,7 @@ import {
 } from '../../utils/propertyAccess.js';
 
 const populateBed = (query) =>
-  query.populate('propertyId', 'name city').populate('roomId', 'roomNumber floorNumber');
+  query.populate('propertyId', 'name city').populate('roomId', 'roomNumber floorNumber status');
 
 const verifyPropertyAccess = async (propertyId, requester) => {
   if (!mongoose.isValidObjectId(propertyId)) throw new ApiError(400, 'Invalid property ID');

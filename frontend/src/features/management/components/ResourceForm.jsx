@@ -9,20 +9,20 @@ const dateValue = (value) => {
   return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
 };
 
-const initialFormValues = (resource, mode, record) => {
+const initialFormValues = (resource, mode, record, initialValues) => {
   if (mode === "create") {
     if (resource === "rents") {
       const now = new Date();
-      return { billingMonth: now.getMonth() + 1, billingYear: now.getFullYear() };
+      return { billingMonth: now.getMonth() + 1, billingYear: now.getFullYear(), ...initialValues };
     }
     if (resource === "electric-bills") {
       const now = new Date();
-      return { billingMonth: now.getMonth() + 1, billingYear: now.getFullYear() };
+      return { billingMonth: now.getMonth() + 1, billingYear: now.getFullYear(), ...initialValues };
     }
     if (resource === "food-menus") {
-      return { isActive: true };
+      return { isActive: true, ...initialValues };
     }
-    return {};
+    return initialValues;
   }
 
   const values = { ...record };
@@ -46,7 +46,7 @@ const initialFormValues = (resource, mode, record) => {
   for (const key of ["dueDate", "depositDate", "readingDate", "paymentDate", "checkInDate", "expectedCheckOutDate"]) {
     if (values[key]) values[key] = dateValue(values[key]);
   }
-  return values;
+  return { ...values, ...initialValues };
 };
 
 const numericFields = new Set([
@@ -62,6 +62,14 @@ const numericFields = new Set([
   "amount",
   "unitsConsumed",
 ]);
+
+const getEditableFields = (resource, mode, record) => {
+  const fields = getResourceFields(resource, mode);
+  if (resource === "beds" && mode === "edit" && record?.status === "occupied") {
+    return fields.filter((item) => item.name !== "status");
+  }
+  return fields;
+};
 
 const toPayload = (resource, mode, values, fields) => {
   const payload = {};
@@ -149,6 +157,7 @@ function ResourceForm({
   resource,
   mode,
   record,
+  initialValues = {},
   options,
   optionsLoading,
   optionsError,
@@ -157,19 +166,35 @@ function ResourceForm({
   onClose,
   onSubmit,
 }) {
-  const [values, setValues] = useState(() => initialFormValues(resource, mode, record));
+  const [values, setValues] = useState(() => initialFormValues(resource, mode, record, initialValues));
   const [contactError, setContactError] = useState("");
-  const fields = getResourceFields(resource, mode);
+  const fields = getEditableFields(resource, mode, record);
 
   if (!open) return null;
 
   const updateValue = (name, value) => {
-    setValues((current) => ({ ...current, [name]: value }));
+    setValues((current) => {
+      const next = { ...current, [name]: value };
+      if (name === "propertyId") {
+        next.roomId = "";
+        next.bedId = "";
+      } else if (name === "roomId") {
+        next.bedId = "";
+      }
+      return next;
+    });
     setContactError("");
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    const settingMaintenance = ["rooms", "beds"].includes(resource) &&
+      values.status === "maintenance" &&
+      record?.status !== "maintenance";
+    if (settingMaintenance && !values.description?.trim()) {
+      setContactError("Add a short maintenance reason in the description field.");
+      return;
+    }
     if (
       ((resource === "managers" && mode === "create") ||
         (resource === "tenants" && mode === "create")) &&
@@ -193,11 +218,16 @@ function ResourceForm({
 
   const renderField = (item) => {
     const value = values[item.name] ?? "";
+    const isMaintenanceDescription = item.name === "description" &&
+      values.status === "maintenance" &&
+      record?.status !== "maintenance";
+    const fieldLabel = isMaintenanceDescription ? "Maintenance reason / notes" : item.label;
     const inputClass =
       "min-h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm text-main focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
     if (item.type === "multiselect") {
       const selected = Array.isArray(value) ? value : [];
       const choices = options[item.optionsKey] || [];
+
       return (
         <fieldset key={item.name} className="grid gap-2 sm:col-span-2">
           <legend className="text-sm font-medium text-main">{item.label}</legend>
@@ -230,28 +260,39 @@ function ResourceForm({
       );
     }
 
+    let choices = item.optionsKey ? options[item.optionsKey] || [] : item.choices || [];
+    if (item.optionsKey === "rooms" && values.propertyId) {
+      choices = choices.filter((choice) => String(choice.propertyId?._id || choice.propertyId) === String(values.propertyId));
+    }
+    if (item.optionsKey === "beds" && values.propertyId) {
+      choices = choices.filter((choice) => String(choice.propertyId?._id || choice.propertyId) === String(values.propertyId));
+    }
+    if (item.optionsKey === "beds" && values.roomId) {
+      choices = choices.filter((choice) => String(choice.roomId?._id || choice.roomId) === String(values.roomId));
+    }
+
     return (
       <label key={item.name} className={`grid gap-1.5 text-sm font-medium text-main ${item.type === "textarea" ? "sm:col-span-2" : ""}`}>
-        {item.label}
+        {fieldLabel}
         {item.type === "textarea" ? (
           <textarea
             rows={3}
             className={`${inputClass} min-h-24 py-2`}
             value={value}
-            required={item.required}
+            required={item.required || isMaintenanceDescription}
             onChange={(event) => updateValue(item.name, event.target.value)}
           />
         ) : item.type === "select" ? (
           <select
             className={inputClass}
             value={value}
-            required={item.required}
+            required={item.required || isMaintenanceDescription}
             onChange={(event) => updateValue(item.name, event.target.value)}
           >
             <option value="" disabled={item.required}>
               {item.required ? "Choose an option" : "Select an option"}
             </option>
-            {(item.optionsKey ? options[item.optionsKey] || [] : item.choices || []).map((choice) => {
+            {choices.map((choice) => {
               const optionValue = choice._id || choice;
               let label = choice;
               if (item.optionsKey === "properties") {
@@ -284,13 +325,17 @@ function ResourceForm({
             className={inputClass}
             type={item.type}
             value={value}
-            required={item.required}
+            required={item.required || isMaintenanceDescription}
             min={item.min}
             max={item.max}
             onChange={(event) => updateValue(item.name, event.target.value)}
           />
         )}
-        {item.hint && <span className="text-xs font-normal text-[var(--text-secondary)]">{item.hint}</span>}
+        {(item.hint || isMaintenanceDescription) && (
+          <span className="text-xs font-normal text-[var(--text-secondary)]">
+            {isMaintenanceDescription ? "Stored with this room or bed record for staff reference." : item.hint}
+          </span>
+        )}
       </label>
     );
   };

@@ -5,6 +5,7 @@ import {
   getMyTenantProfileService,
   getTenantByIdService,
   getTenantsService,
+  transferTenantService,
   updateTenantService,
 } from './tenant.service.js';
 
@@ -31,4 +32,9 @@ export const getMyTenantProfile = asyncHandler(async (req, res) => {
 export const updateTenant = asyncHandler(async (req, res) => {
   const tenant = await updateTenantService(req.params.id, req.user, req.body);
   return res.status(200).json(new ApiResponse(200, tenant, 'Tenant updated successfully'));
+});
+
+export const transferTenant = asyncHandler(async (req, res) => {
+  const tenant = await transferTenantService(req.params.id, req.user, req.body);
+  return res.status(200).json(new ApiResponse(200, tenant, 'Tenant transferred successfully'));
 });

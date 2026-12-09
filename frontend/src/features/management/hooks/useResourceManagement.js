@@ -7,6 +7,7 @@ import {
   createResource,
   deleteResource,
   fetchFormOptions,
+  fetchOperationsData,
   fetchResource,
   performResourceAction,
   updateResource,
@@ -23,6 +24,10 @@ function useResourceManagement(resource, role) {
   const loadOptions = useCallback(
     () => dispatch(fetchFormOptions({ resource, role })),
     [dispatch, resource, role],
+  );
+  const loadOperations = useCallback(
+    () => dispatch(fetchOperationsData({ role })),
+    [dispatch, role],
   );
   const create = useCallback(
     (payload) => dispatch(createResource({ resource, payload })),
@@ -46,6 +51,7 @@ function useResourceManagement(resource, role) {
     ...state,
     load,
     loadOptions,
+    loadOperations,
     create,
     update,
     remove,

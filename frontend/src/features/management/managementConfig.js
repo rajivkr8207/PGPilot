@@ -172,9 +172,13 @@ export const getResourceFields = (resource, mode) => {
         field("bedNumber", "Bed number", "text", { required: !isEdit }),
         field("bedType", "Bed type", "select", { choices: ["single", "double", "bunk"] }),
         field("monthlyRent", "Monthly rent", "number", { min: 1, required: !isEdit }),
-        field("status", "Status", "select", {
-          choices: ["available", "maintenance", "inactive"],
-        }),
+        ...(isEdit
+          ? [
+              field("status", "Status", "select", {
+                choices: ["available", "maintenance", "inactive"],
+              }),
+            ]
+          : []),
         field("description", "Description", "textarea"),
       ];
     case "tenants":

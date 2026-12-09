@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Menu, Plus, RefreshCw } from "lucide-react";
 import { useDispatch, useSelector } from "react-redux";
-import { useNavigate, useParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import Button from "../../../components/common/Button.jsx";
 import { logout } from "../../auth/authThunk.js";
 import ManagerSidebar from "../../manager/components/ManagerSidebar.jsx";
 import OwnerSidebar from "../../owner/components/OwnerSidebar.jsx";
+import BedManagementView from "../components/BedManagementView.jsx";
 import RecordActionForm from "../components/RecordActionForm.jsx";
 import ResourceForm from "../components/ResourceForm.jsx";
+import RoomManagementView from "../components/RoomManagementView.jsx";
 import ResourceTable from "../components/ResourceTable.jsx";
 import {
   MANAGER_RESOURCES,
@@ -21,6 +23,7 @@ function ManagementPage() {
   const { resource } = useParams();
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const user = useSelector((state) => state.auth.user);
   const organizationName = useSelector((state) => state.owner.organization?.name);
   const [formState, setFormState] = useState({ open: false, mode: "create", record: null });
@@ -32,19 +35,28 @@ function ManagementPage() {
   const allowedResources = isOwner ? OWNER_RESOURCES : MANAGER_RESOURCES;
   const meta = RESOURCE_META[resource];
   const management = useResourceManagement(resource, role);
+  const tenantManagement = useResourceManagement("tenants", role);
   const load = management.load;
+  const loadOperations = management.loadOperations;
+  const isVisualResource = resource === "rooms" || resource === "beds";
 
   useEffect(() => {
     if (!meta || !allowedResources.includes(resource)) {
       navigate(isOwner ? "/owner/dashboard" : "/manager/dashboard", { replace: true });
       return;
     }
-    load(1);
-  }, [allowedResources, isOwner, load, meta, navigate, resource]);
+    if (isVisualResource) loadOperations();
+    else load(1);
+  }, [allowedResources, isOwner, isVisualResource, load, loadOperations, meta, navigate, resource]);
 
   if (!meta || !allowedResources.includes(resource)) return null;
 
   const actions = resourceActions[resource] || {};
+  const operationsData = management.operationsData;
+
+  const refreshResource = () => (
+    isVisualResource ? management.loadOperations() : management.load(management.pagination.page)
+  );
 
   const openSection = (section) => {
     setMobileOpen(false);
@@ -64,9 +76,9 @@ function ManagementPage() {
     }
   };
 
-  const openForm = (mode, record = null) => {
+  const openForm = (mode, record = null, initialValues = {}) => {
     management.clearMutationError();
-    setFormState({ open: true, mode, record });
+    setFormState({ open: true, mode, record, initialValues });
     management.loadOptions();
   };
 
@@ -76,7 +88,7 @@ function ManagementPage() {
         ? await management.create(payload)
         : await management.update(formState.record._id, payload);
     if (result.meta.requestStatus !== "fulfilled") return false;
-    await management.load(management.pagination.page);
+    await refreshResource();
     window.dispatchEvent(new CustomEvent("pgpilot:toast", {
       detail: `${meta.title} ${formState.mode === "create" ? "created" : "updated"} successfully.`,
     }));
@@ -89,7 +101,7 @@ function ManagementPage() {
     }
     const result = await management.remove(record._id);
     if (result.meta.requestStatus === "fulfilled") {
-      await management.load(management.pagination.page);
+      await refreshResource();
       window.dispatchEvent(new CustomEvent("pgpilot:toast", { detail: "Record deleted successfully." }));
     }
   };
@@ -98,7 +110,7 @@ function ManagementPage() {
     const payload = resource === "food-menus" ? { isActive: status === "active" } : { status };
     const result = await management.update(record._id, payload);
     if (result.meta.requestStatus === "fulfilled") {
-      await management.load(management.pagination.page);
+      await refreshResource();
       window.dispatchEvent(new CustomEvent("pgpilot:toast", { detail: "Status updated successfully." }));
     }
   };
@@ -107,16 +119,26 @@ function ManagementPage() {
     if (!window.confirm("Cancel this electricity bill?")) return;
     const result = await management.action(record._id, "cancel");
     if (result.meta.requestStatus === "fulfilled") {
-      await management.load(management.pagination.page);
+      await refreshResource();
       window.dispatchEvent(new CustomEvent("pgpilot:toast", { detail: "Electricity bill cancelled." }));
     }
   };
 
   const handleRecordAction = async (record, kind, payload) => {
-    const action = kind === "rent-payment" ? "payment" : kind === "deposit-payment" ? "payment" : "settle";
-    const result = await management.action(record._id, action, payload);
+    let result;
+    if (kind === "tenant-vacate") {
+      result = await tenantManagement.update(record._id, {
+        ...payload,
+        status: "vacated",
+      });
+    } else if (kind === "tenant-transfer") {
+      result = await tenantManagement.action(record._id, "transfer", payload);
+    } else {
+      const action = kind === "rent-payment" || kind === "deposit-payment" ? "payment" : "settle";
+      result = await management.action(record._id, action, payload);
+    }
     if (result.meta.requestStatus !== "fulfilled") return false;
-    await management.load(management.pagination.page);
+    await refreshResource();
     window.dispatchEvent(new CustomEvent("pgpilot:toast", {
       detail: "Transaction recorded successfully.",
     }));
@@ -197,8 +219,8 @@ function ManagementPage() {
           <div className="flex flex-wrap gap-2">
             <Button
               variant="secondary"
-              onClick={() => management.load(management.pagination.page)}
-              loading={management.status === "loading"}
+              onClick={refreshResource}
+              loading={isVisualResource ? management.operationsStatus === "loading" : management.status === "loading"}
             >
               <RefreshCw size={16} /> Refresh
             </Button>
@@ -217,24 +239,79 @@ function ManagementPage() {
           </div>
         )}
 
-        <ResourceTable
-          resource={resource}
-          role={role}
-          records={management.records}
-          pagination={management.pagination}
-          loading={management.status === "loading"}
-          saving={management.saving}
-          error={management.error}
-          onPageChange={management.load}
-          onEdit={(record) => openForm("edit", record)}
-          onDelete={handleDelete}
-          onStatusChange={handleStatusChange}
-          onCancelBill={handleCancelBill}
-          onRecordAction={(record, kind) => {
-            management.clearMutationError();
-            setActionState({ open: true, record, kind });
-          }}
-        />
+        {resource === "rooms" ? (
+          <RoomManagementView
+            properties={operationsData.properties}
+            rooms={operationsData.rooms}
+            beds={operationsData.beds}
+            tenants={operationsData.tenants}
+            canDelete={role === "pgowner"}
+            loading={management.operationsStatus === "loading"}
+            error={management.operationsError}
+            onRefresh={management.loadOperations}
+            onCreate={(initialValues = {}) => openForm("create", null, initialValues)}
+            onEdit={(record) => openForm("edit", record)}
+            onStatusChange={(record, status) => (
+              status === "maintenance"
+                ? openForm("edit", record, { status })
+                : handleStatusChange(record, status)
+            )}
+            onCreateBed={(room) => openForm("create", null, {
+              propertyId: room.propertyId?._id || room.propertyId,
+              roomId: room._id,
+            })}
+            onViewBeds={(room) => navigate(`/${isOwner ? "owner" : "manager"}/manage/beds?roomId=${room._id}`)}
+            onDelete={handleDelete}
+          />
+        ) : resource === "beds" ? (
+          <BedManagementView
+            properties={operationsData.properties}
+            rooms={operationsData.rooms}
+            beds={operationsData.beds}
+            tenants={operationsData.tenants}
+            canDelete={actions.canDelete}
+            loading={management.operationsStatus === "loading"}
+            error={management.operationsError}
+            initialRoomId={searchParams.get("roomId") || ""}
+            onRefresh={management.loadOperations}
+            onCreate={(initialValues = {}) => openForm("create", null, initialValues)}
+            onEdit={(record, initialValues = {}) => openForm("edit", record, initialValues)}
+            onStatusChange={handleStatusChange}
+            onDelete={handleDelete}
+            onAssign={(bed) => openForm("create", null, {
+              propertyId: bed.propertyId?._id || bed.propertyId,
+              roomId: bed.roomId?._id || bed.roomId,
+              bedId: bed._id,
+            })}
+            onTransfer={(record, beds) => {
+              management.clearMutationError();
+              setActionState({ open: true, record, kind: "tenant-transfer", options: { beds } });
+            }}
+            onVacate={(record) => {
+              management.clearMutationError();
+              setActionState({ open: true, record, kind: "tenant-vacate", options: {} });
+            }}
+          />
+        ) : (
+          <ResourceTable
+            resource={resource}
+            role={role}
+            records={management.records}
+            pagination={management.pagination}
+            loading={management.status === "loading"}
+            saving={management.saving}
+            error={management.error}
+            onPageChange={management.load}
+            onEdit={(record) => openForm("edit", record)}
+            onDelete={handleDelete}
+            onStatusChange={handleStatusChange}
+            onCancelBill={handleCancelBill}
+            onRecordAction={(record, kind) => {
+              management.clearMutationError();
+              setActionState({ open: true, record, kind, options: {} });
+            }}
+          />
+        )}
         </main>
       </div>
 
@@ -244,6 +321,7 @@ function ManagementPage() {
         resource={resource}
         mode={formState.mode}
         record={formState.record}
+        initialValues={formState.initialValues}
         options={management.options[resource] || {}}
         optionsLoading={management.optionsStatus === "loading"}
         optionsError={management.optionsError}
@@ -257,6 +335,7 @@ function ManagementPage() {
         open={actionState.open}
         kind={actionState.kind}
         record={actionState.record}
+        options={actionState.options}
         saving={management.saving}
         error={management.mutationError}
         onClose={() => setActionState({ open: false, record: null, kind: null })}

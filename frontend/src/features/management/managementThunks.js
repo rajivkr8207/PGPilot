@@ -16,6 +16,17 @@ export const fetchResource = createAsyncThunk(
   },
 );
 
+export const fetchOperationsData = createAsyncThunk(
+  "management/fetchOperationsData",
+  async ({ role }, { rejectWithValue }) => {
+    try {
+      return await managementService.getOperationsData(role);
+    } catch (error) {
+      return rejectWithValue(getErrorMessage(error));
+    }
+  },
+);
+
 export const fetchFormOptions = createAsyncThunk(
   "management/fetchFormOptions",
   async ({ resource, role }, { rejectWithValue }) => {

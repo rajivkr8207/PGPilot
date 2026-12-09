@@ -3,6 +3,7 @@ import {
   createResource,
   deleteResource,
   fetchFormOptions,
+  fetchOperationsData,
   fetchResource,
   performResourceAction,
   updateResource,
@@ -17,6 +18,9 @@ const initialState = {
   options: {},
   optionsStatus: "idle",
   optionsError: null,
+  operationsData: { properties: [], rooms: [], beds: [], tenants: [] },
+  operationsStatus: "idle",
+  operationsError: null,
   saving: false,
   mutationError: null,
 };
@@ -49,6 +53,18 @@ const managementSlice = createSlice({
       .addCase(fetchResource.rejected, (state, action) => {
         state.status = "failed";
         state.error = action.payload || action.error.message;
+      })
+      .addCase(fetchOperationsData.pending, (state) => {
+        state.operationsStatus = "loading";
+        state.operationsError = null;
+      })
+      .addCase(fetchOperationsData.fulfilled, (state, action) => {
+        state.operationsData = action.payload;
+        state.operationsStatus = "succeeded";
+      })
+      .addCase(fetchOperationsData.rejected, (state, action) => {
+        state.operationsStatus = "failed";
+        state.operationsError = action.payload || action.error.message;
       })
       .addCase(fetchFormOptions.pending, (state) => {
         state.optionsStatus = "loading";

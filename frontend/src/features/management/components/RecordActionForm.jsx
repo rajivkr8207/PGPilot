@@ -19,16 +19,33 @@ const actionFields = {
     { name: "refundedAmount", label: "Amount refunded", type: "number", min: 0, required: true },
     { name: "deductionReason", label: "Deduction reason", type: "textarea" },
   ],
+  "tenant-vacate": [
+    { name: "actualCheckOutDate", label: "Actual check-out date", type: "date", required: true },
+  ],
+  "tenant-transfer": [
+    { name: "bedId", label: "Destination bed", type: "reference", optionsKey: "beds", required: true },
+    { name: "transferDate", label: "Transfer date", type: "date", required: true },
+    { name: "monthlyRent", label: "New monthly rent (optional)", type: "number", min: 1 },
+  ],
 };
 
-const numberFields = new Set(["amount", "deductedAmount", "refundedAmount"]);
+const numberFields = new Set(["amount", "deductedAmount", "refundedAmount", "monthlyRent"]);
 
-function RecordActionForm({ open, kind, record, saving, error, onClose, onSubmit }) {
-  const [values, setValues] = useState(() =>
-    kind === "deposit-settle"
-      ? { deductedAmount: "0", refundedAmount: String(record?.paidAmount || 0) }
-      : {},
-  );
+const today = () => {
+  const date = new Date();
+  const offset = date.getTimezoneOffset();
+  return new Date(date.getTime() - offset * 60_000).toISOString().slice(0, 10);
+};
+
+function RecordActionForm({ open, kind, record, options = {}, saving, error, onClose, onSubmit }) {
+  const [values, setValues] = useState(() => {
+    if (kind === "deposit-settle") {
+      return { deductedAmount: "0", refundedAmount: String(record?.paidAmount || 0) };
+    }
+    if (kind === "tenant-vacate") return { actualCheckOutDate: today() };
+    if (kind === "tenant-transfer") return { transferDate: today() };
+    return {};
+  });
   const [validationError, setValidationError] = useState("");
   if (!open || !kind) return null;
   const fields = actionFields[kind] || [];
@@ -64,6 +81,8 @@ function RecordActionForm({ open, kind, record, saving, error, onClose, onSubmit
     "rent-payment": "Record rent payment",
     "deposit-payment": "Record deposit payment",
     "deposit-settle": "Settle deposit",
+    "tenant-vacate": "Vacate tenant",
+    "tenant-transfer": "Transfer tenant",
   };
 
   return (
@@ -72,7 +91,10 @@ function RecordActionForm({ open, kind, record, saving, error, onClose, onSubmit
         <header className="border-b border-border px-5 py-4">
           <h2 id="record-action-title" className="font-semibold text-main">{labels[kind] || "Record transaction"}</h2>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            {record?.tenantId?.userId?.name || "Selected record"}
+            {record?.tenantId?.userId?.name || record?.userId?.name || "Selected record"}
+            {kind === "tenant-vacate" || kind === "tenant-transfer"
+              ? ` · ${record?.propertyId?.name || "Property"} · Room ${record?.roomId?.roomNumber || "—"} · Bed ${record?.bedId?.bedNumber || "—"}`
+              : ""}
             {record?.rentAmount
               ? ` · Remaining ${Math.max(0, record.rentAmount - (record.paidAmount || 0))}`
               : record?.paidAmount !== undefined
@@ -102,6 +124,23 @@ function RecordActionForm({ open, kind, record, saving, error, onClose, onSubmit
                   >
                     <option value="" disabled>Choose a method</option>
                     {field.choices.map((choice) => <option key={choice} value={choice}>{choice.replace("_", " ")}</option>)}
+                  </select>
+                ) : field.type === "reference" ? (
+                  <select
+                    className="min-h-11 rounded-lg border border-border bg-surface px-3"
+                    required={field.required}
+                    value={values[field.name] || ""}
+                    onChange={(event) => {
+                      setValues((current) => ({ ...current, [field.name]: event.target.value }));
+                      setValidationError("");
+                    }}
+                  >
+                    <option value="" disabled>Choose an available bed</option>
+                    {(options[field.optionsKey] || []).map((bed) => (
+                      <option key={bed._id} value={bed._id}>
+                        {bed.propertyId?.name || "Property"} · Room {bed.roomId?.roomNumber || "—"} · Bed {bed.bedNumber} · {bed.monthlyRent}
+                      </option>
+                    ))}
                   </select>
                 ) : field.type === "textarea" ? (
                   <textarea
@@ -138,7 +177,9 @@ function RecordActionForm({ open, kind, record, saving, error, onClose, onSubmit
           </div>
           <footer className="flex justify-end gap-2 border-t border-border px-5 py-4">
             <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
-            <Button type="submit" loading={saving}>Save transaction</Button>
+            <Button type="submit" loading={saving}>
+              {kind === "tenant-transfer" ? "Confirm transfer" : kind === "tenant-vacate" ? "Confirm checkout" : "Save transaction"}
+            </Button>
           </footer>
         </form>
       </section>
