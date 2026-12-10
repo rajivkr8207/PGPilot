@@ -27,7 +27,7 @@ const mealValidators = (root) =>
   ]);
 
 export const createFoodMenuValidator = [
-  body('propertyId').isMongoId().withMessage('Invalid property ID'),
+  body('pgId').isMongoId().withMessage('Invalid PG ID'),
   body('day').isIn(DAYS).withMessage('Invalid weekday'),
   body('meals').isObject().withMessage('Meals must be an object'),
   ...mealValidators('meals'),
@@ -55,8 +55,7 @@ export const updateFoodMenuValidator = [
 export const foodMenuIdValidator = [param('id').isMongoId().withMessage('Invalid food menu ID')];
 
 export const getFoodMenusQueryValidator = [
-  query('propertyId').optional().isMongoId().withMessage('Invalid property ID'),
-  query('organizationId').optional().isMongoId().withMessage('Invalid organization ID'),
+  query('pgId').optional().isMongoId().withMessage('Invalid PG ID'),
   query('day').optional().isIn(DAYS).withMessage('Invalid weekday'),
   query('isActive').optional().isBoolean().withMessage('isActive must be boolean'),
   query('page').optional().isInt({ min: 1 }).withMessage('Page must be positive').toInt(),

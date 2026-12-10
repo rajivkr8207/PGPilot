@@ -1,4 +1,5 @@
-import { body, param } from 'express-validator';
+import { body, param, query } from 'express-validator';
+import { ROLE_VALUES } from '../../constants/roles.js';
 
 const accountDetailsValidation = (path) => [
   body(path).isObject().withMessage(`${path} must be an object`),
@@ -29,42 +30,9 @@ const accountDetailsValidation = (path) => [
     .withMessage(`${path} password must be at least 8 characters long`),
 ];
 
-export const createOwnerAccountValidation = [
-  ...accountDetailsValidation('owner'),
-  body('organization').isObject().withMessage('Organization must be an object'),
-  body('organization.name').trim().isLength({ min: 3, max: 100 }),
-  body('organization.phone')
-    .trim()
-    .matches(/^[6-9]\d{9}$/)
-    .withMessage('Organization phone must be a valid Indian mobile number'),
-  body('organization.email').optional({ values: 'falsy' }).trim().isEmail().normalizeEmail(),
-  body('organization.address').optional().trim().isLength({ max: 300 }),
-  body('organization.city').optional().trim().isLength({ max: 100 }),
-  body('organization.state').optional().trim().isLength({ max: 100 }),
-  body('organization.pincode')
-    .optional()
-    .matches(/^\d{6}$/)
-    .withMessage('Organization pincode must be 6 digits'),
-  body('property').isObject().withMessage('Initial property must be an object'),
-  body('property.name').trim().notEmpty().withMessage('Property name is required'),
-  body('property.address').trim().notEmpty().withMessage('Property address is required'),
-  body('property.city').trim().notEmpty().withMessage('Property city is required'),
-  body('property.state').trim().notEmpty().withMessage('Property state is required'),
-  body('property.pincode').trim().notEmpty().withMessage('Property pincode is required'),
-  body('property.contactNumber')
-    .trim()
-    .matches(/^[6-9]\d{9}$/)
-    .withMessage('Property contact number must be a valid Indian mobile number'),
-  body('property.genderType').optional().isIn(['boys', 'girls', 'co_living']),
-  body('property.totalFloors').optional().isInt({ min: 1 }).toInt(),
-  body('property.description').optional().trim().isLength({ max: 1000 }),
-];
+export const createOwnerAccountValidation = accountDetailsValidation('owner');
 
-export const createManagerAccountValidation = [
-  ...accountDetailsValidation('manager'),
-  body('propertyIds').isArray({ min: 1 }).withMessage('At least one property must be assigned'),
-  body('propertyIds.*').isMongoId().withMessage('Every property ID must be valid'),
-];
+export const createManagerAccountValidation = accountDetailsValidation('manager');
 
 export const updateAccountValidation = [
   param('id').isMongoId().withMessage('Invalid user ID'),
@@ -87,6 +55,19 @@ export const updateAccountValidation = [
     }
     return true;
   }),
+];
+
+export const getUsersQueryValidation = [
+  query('role').optional().isIn(ROLE_VALUES).withMessage('Invalid role'),
+  query('isActive').optional().isBoolean().withMessage('isActive must be a boolean'),
+  query('isBlocked').optional().isBoolean().withMessage('isBlocked must be a boolean'),
+  query('search').optional().trim().isString(),
+  query('page').optional().isInt({ min: 1 }).withMessage('Page must be positive').toInt(),
+  query('limit')
+    .optional()
+    .isInt({ min: 1, max: 100 })
+    .withMessage('Limit must be between 1 and 100')
+    .toInt(),
 ];
 
 export const loginValidation = [
@@ -115,8 +96,6 @@ export const loginValidation = [
     .notEmpty()
     .withMessage('Password is required'),
 ];
-
-
 
 export const changePasswordValidation = [
   body('currentPassword')

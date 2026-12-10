@@ -67,12 +67,6 @@ const userSchema = new mongoose.Schema(
       default: null,
     },
 
-    organizationId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'Organization',
-      default: null,
-    },
-
     gender: {
       type: String,
       enum: ['male', 'female', 'other', null],
@@ -114,12 +108,6 @@ const userSchema = new mongoose.Schema(
       select: false,
     },
 
-    sessionVersion: {
-      type: Number,
-      default: 0,
-      min: 0,
-      select: false,
-    },
   },
   {
     timestamps: true,
@@ -145,11 +133,9 @@ userSchema.methods.hasRole = function (role) {
 userSchema.methods.generateAccessToken = function () {
   const accessToken = jwt.sign(
     {
-      _id: this._id,
       id: this._id,
       role: this.role,
       email: this.email,
-      tokenVersion: this.sessionVersion || 0,
     },
     Config.jwt_access_secret,
     { expiresIn: Config.jwt_access_expires_in || '15m' },
@@ -161,7 +147,6 @@ userSchema.methods.generateAccessToken = function () {
 userSchema.methods.generateRefreshToken = function () {
   const refreshToken = jwt.sign(
     {
-      _id: this._id,
       id: this._id,
     },
     Config.jwt_refresh_secret,

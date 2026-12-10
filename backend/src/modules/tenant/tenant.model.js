@@ -2,9 +2,9 @@ import mongoose from 'mongoose';
 
 const assignmentHistorySchema = new mongoose.Schema(
   {
-    propertyId: {
+    pgId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'Property',
+      ref: 'PG',
       required: true,
     },
     roomId: {
@@ -36,16 +36,16 @@ const assignmentHistorySchema = new mongoose.Schema(
 
 const tenantSchema = new mongoose.Schema(
   {
-    organizationId: {
+    ownerId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'Organization',
+      ref: 'User',
       required: true,
       index: true,
     },
 
-    propertyId: {
+    pgId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'Property',
+      ref: 'PG',
       required: true,
       index: true,
     },
@@ -151,23 +151,7 @@ const tenantSchema = new mongoose.Schema(
   },
 );
 
-// Ek Bed par ek hi active tenant ho sakta hai.
-tenantSchema.index(
-  { bedId: 1 },
-  {
-    unique: true,
-    partialFilterExpression: {
-      status: 'active',
-    },
-  },
-);
-
-// Organization ke tenants filter karne ke liye.
-tenantSchema.index({
-  organizationId: 1,
-  propertyId: 1,
-  status: 1,
-});
+tenantSchema.index({ bedId: 1, status: 1 });
 
 const Tenant = mongoose.model('Tenant', tenantSchema);
 

@@ -47,8 +47,7 @@ export const electricBillIdValidator = [
 ];
 
 export const getElectricBillsQueryValidator = [
-  query('propertyId').optional().isMongoId().withMessage('Invalid property ID'),
-  query('organizationId').optional().isMongoId().withMessage('Invalid organization ID'),
+  query('pgId').optional().isMongoId().withMessage('Invalid PG ID'),
   query('roomId').optional().isMongoId().withMessage('Invalid room ID'),
   query('tenantId').optional().isMongoId().withMessage('Invalid tenant ID'),
   query('billingMonth')

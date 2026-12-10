@@ -3,7 +3,6 @@ import { body, param, query } from 'express-validator';
 const TENANT_STATUSES = ['active', 'notice_period', 'vacated'];
 
 export const createTenantValidator = [
-  body('propertyId').isMongoId().withMessage('Invalid property ID'),
   body('userId').optional().isMongoId().withMessage('Invalid tenant user ID'),
   body('user').optional().isObject().withMessage('Tenant account details must be an object'),
   body('user.name').optional().trim().isLength({ min: 3, max: 50 }),
@@ -118,8 +117,7 @@ export const transferTenantValidator = [
 export const tenantIdValidator = [param('id').isMongoId().withMessage('Invalid tenant ID')];
 
 export const getTenantsQueryValidator = [
-  query('propertyId').optional().isMongoId().withMessage('Invalid property ID'),
-  query('organizationId').optional().isMongoId().withMessage('Invalid organization ID'),
+  query('pgId').optional().isMongoId().withMessage('Invalid PG ID'),
   query('roomId').optional().isMongoId().withMessage('Invalid room ID'),
   query('bedId').optional().isMongoId().withMessage('Invalid bed ID'),
   query('status').optional().isIn(TENANT_STATUSES).withMessage('Invalid tenant status'),

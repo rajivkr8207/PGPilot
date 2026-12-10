@@ -2,18 +2,54 @@ import crypto from 'crypto';
 import mongoose from 'mongoose';
 import Payment from './payment.model.js';
 import ElectricityBill from '../electricBill/electricBill.model.js';
-import Property from '../property/property.model.js';
 import Rent from '../rent/rent.model.js';
 import Tenant from '../tenant/tenant.model.js';
-import User from '../user/user.model.js';
+import ManagerAssignment from '../managerAssignment/managerAssignment.model.js';
 import Config from '../../config/config.js';
 import { ROLES } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
-import {
-  assertManagerAssignedToProperty,
-  getAssignedPropertyIds,
-} from '../../utils/propertyAccess.js';
-import { razorPaycreateOrder, razorPayfetchPayment } from '../../services/payment.service.js';
+
+const getRazorpayCredentials = () => {
+  const keyId = Config.razorpay_key_id || process.env.RAZORPAY_KEY_ID;
+  const keySecret = Config.razorpay_key_secret || process.env.RAZORPAY_KEY_SECRET;
+  if (!keyId || !keySecret) {
+    throw new ApiError(503, 'Razorpay is not configured on this server');
+  }
+  return { keyId, keySecret };
+};
+
+const razorPaycreateOrder = async (payload) => {
+  const { keyId, keySecret } = getRazorpayCredentials();
+  const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+  const response = await globalThis.fetch('https://api.razorpay.com/v1/orders', {
+    method: 'POST',
+    headers: {
+      Authorization: `Basic ${auth}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new ApiError(response.status, data?.error?.description || 'Failed to create Razorpay order');
+  }
+  return data;
+};
+
+const razorPayfetchPayment = async (paymentId) => {
+  const { keyId, keySecret } = getRazorpayCredentials();
+  const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+  const response = await globalThis.fetch(
+    `https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`,
+    {
+    headers: { Authorization: `Basic ${auth}` },
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new ApiError(response.status, data?.error?.description || 'Failed to fetch Razorpay payment');
+  }
+  return data;
+};
 
 const runInTransaction = async (operation) => {
   const session = await mongoose.startSession();
@@ -30,8 +66,8 @@ const runInTransaction = async (operation) => {
 
 const populatePaymentQuery = (query) => {
   let populated = query
-    .populate('organizationId', 'name status')
-    .populate('propertyId', 'name city ownerId')
+    .populate('ownerId', 'name email phone')
+    .populate('pgId', 'name pgCode')
     .populate('rentId', 'billingMonth billingYear rentAmount paidAmount status')
     .populate('electricBillId', 'billingMonth billingYear totalAmount paidAmount status')
     .populate('receivedBy', 'name email role');
@@ -45,43 +81,34 @@ const populatePaymentQuery = (query) => {
   return populated;
 };
 
-const verifyPropertyAccess = async (propertyId, requester) => {
-  if (!mongoose.isValidObjectId(propertyId)) {
-    throw new ApiError(400, 'Invalid property ID');
-  }
+const getAssignedOwnerIds = async (managerId) => {
+  const assignments = await ManagerAssignment.find({
+    managerId,
+    status: 'active',
+  }).select('assignedBy');
+  return assignments.map((a) => a.assignedBy);
+};
 
-  const property = await Property.findById(propertyId);
-  if (!property) {
-    throw new ApiError(404, 'Property not found');
-  }
-
+const verifyOwnerOrManagerAccess = async (ownerId, requester) => {
+  const targetOwnerId = ownerId?._id || ownerId;
   if (requester?.role === ROLES.SUPER_ADMIN) {
-    return property;
+    return;
   }
-
-  if (requester?.role === ROLES.PG_OWNER) {
-    if (String(property.ownerId) !== String(requester._id)) {
-      throw new ApiError(403, 'Access denied: You do not own this property');
-    }
-    return property;
+  if (requester?.role === ROLES.PG_OWNER && String(targetOwnerId) === String(requester._id)) {
+    return;
   }
-
   if (requester?.role === ROLES.PG_MANAGER) {
-    const manager = await User.findById(requester._id).select('organizationId');
-    if (
-      !manager?.organizationId ||
-      String(manager.organizationId) !== String(property.organizationId)
-    ) {
-      throw new ApiError(403, 'Access denied: Property is outside your organization');
-    }
-    await assertManagerAssignedToProperty(property._id, requester._id);
-    return property;
+    const assigned = await ManagerAssignment.exists({
+      assignedBy: targetOwnerId,
+      managerId: requester._id,
+      status: 'active',
+    });
+    if (assigned) return;
   }
-
   throw new ApiError(403, 'Access denied');
 };
 
-const validateLinkedRent = async (rentId, propertyId, tenantId, amount, session) => {
+const validateLinkedRent = async (rentId, tenantId, amount, session) => {
   if (!mongoose.isValidObjectId(rentId)) {
     throw new ApiError(400, 'Invalid rent ID');
   }
@@ -91,10 +118,6 @@ const validateLinkedRent = async (rentId, propertyId, tenantId, amount, session)
   const rent = await rentQuery;
   if (!rent) {
     throw new ApiError(404, 'Rent record not found');
-  }
-
-  if (String(rent.propertyId) !== String(propertyId)) {
-    throw new ApiError(400, 'Rent record does not belong to the specified property');
   }
 
   if (String(rent.tenantId) !== String(tenantId)) {
@@ -160,13 +183,7 @@ const reversePaymentFromRent = async (rentId, amount, session) => {
   return rent;
 };
 
-const validateLinkedElectricBill = async (
-  electricBillId,
-  propertyId,
-  tenantId,
-  amount,
-  session,
-) => {
+const validateLinkedElectricBill = async (electricBillId, tenantId, amount, session) => {
   if (!mongoose.isValidObjectId(electricBillId)) {
     throw new ApiError(400, 'Invalid electricity bill ID');
   }
@@ -174,9 +191,6 @@ const validateLinkedElectricBill = async (
   if (session) billQuery.session(session);
   const bill = await billQuery;
   if (!bill) throw new ApiError(404, 'Electricity bill not found');
-  if (String(bill.propertyId) !== String(propertyId)) {
-    throw new ApiError(400, 'Electricity bill does not belong to the specified property');
-  }
   if (String(bill.tenantId) !== String(tenantId)) {
     throw new ApiError(400, 'Electricity bill does not belong to the specified tenant');
   }
@@ -233,7 +247,6 @@ const verifyHmacSha256 = (payload, secret, signature) => {
 };
 
 export const createPaymentService = async (requester, payload) => {
-  const property = await verifyPropertyAccess(payload.propertyId, requester);
   const amount = Number(Number(payload.amount).toFixed(2));
   const status = payload.status || 'success';
   if (payload.paymentMethod === 'online') {
@@ -244,10 +257,11 @@ export const createPaymentService = async (requester, payload) => {
   }
   try {
     return await runInTransaction(async (session) => {
-      const tenant = await Tenant.findById(payload.tenantId).select('propertyId').session(session);
-      if (!tenant || String(tenant.propertyId) !== String(property._id)) {
-        throw new ApiError(400, 'Tenant does not belong to the specified property');
+      const tenant = await Tenant.findById(payload.tenantId).select('ownerId pgId').session(session);
+      if (!tenant) {
+        throw new ApiError(404, 'Tenant not found');
       }
+      await verifyOwnerOrManagerAccess(tenant.ownerId, requester);
 
       if (payload.rentId && payload.electricBillId) {
         throw new ApiError(400, 'A payment cannot be linked to both rent and electricity bill');
@@ -256,7 +270,7 @@ export const createPaymentService = async (requester, payload) => {
         if (payload.paymentType !== 'rent') {
           throw new ApiError(400, 'Rent payments must use the rent payment type');
         }
-        await validateLinkedRent(payload.rentId, property._id, payload.tenantId, amount, session);
+        await validateLinkedRent(payload.rentId, payload.tenantId, amount, session);
       }
       if (payload.electricBillId) {
         if (payload.paymentType !== 'electricity') {
@@ -267,7 +281,6 @@ export const createPaymentService = async (requester, payload) => {
         }
         await validateLinkedElectricBill(
           payload.electricBillId,
-          property._id,
           payload.tenantId,
           amount,
           session,
@@ -286,8 +299,8 @@ export const createPaymentService = async (requester, payload) => {
       const [payment] = await Payment.create(
         [
           {
-            organizationId: property.organizationId,
-            propertyId: property._id,
+            ownerId: tenant.ownerId,
+            pgId: tenant.pgId,
             tenantId: payload.tenantId,
             rentId: payload.rentId || null,
             electricBillId: payload.electricBillId || null,
@@ -326,20 +339,12 @@ export const createPaymentService = async (requester, payload) => {
 };
 
 export const createRazorpayOrderService = async (requester, payload) => {
-  let property;
-  let tenantId;
+  let tenant;
 
   if (requester?.role === ROLES.TENANT) {
-    if (!mongoose.isValidObjectId(payload.propertyId)) {
-      throw new ApiError(400, 'Invalid property ID');
-    }
-    property = await Property.findById(payload.propertyId);
-    if (!property) {
-      throw new ApiError(404, 'Property not found');
-    }
-    const tenant = await Tenant.findOne({ userId: requester._id }).select('_id propertyId status');
-    if (!tenant || String(tenant.propertyId) !== String(property._id)) {
-      throw new ApiError(403, 'Tenant does not belong to the specified property');
+    tenant = await Tenant.findOne({ userId: requester._id }).select('_id ownerId pgId status');
+    if (!tenant) {
+      throw new ApiError(404, 'Tenant profile not found');
     }
     if (
       payload.tenantId &&
@@ -348,21 +353,21 @@ export const createRazorpayOrderService = async (requester, payload) => {
     ) {
       throw new ApiError(403, 'Access denied: Cannot create payment order for another tenant');
     }
-    if (tenant.status === 'vacated')
+    if (tenant.status === 'vacated') {
       throw new ApiError(403, 'Vacated tenants cannot create payment orders');
-    tenantId = tenant._id;
+    }
   } else {
-    property = await verifyPropertyAccess(payload.propertyId, requester);
     if (!payload.tenantId) {
       throw new ApiError(400, 'Tenant ID is required');
     }
-    tenantId = payload.tenantId;
-    const tenant = await Tenant.findById(tenantId).select('propertyId');
-    if (!tenant || String(tenant.propertyId) !== String(property._id)) {
-      throw new ApiError(400, 'Tenant does not belong to the specified property');
+    tenant = await Tenant.findById(payload.tenantId).select('_id ownerId pgId status');
+    if (!tenant) {
+      throw new ApiError(404, 'Tenant not found');
     }
+    await verifyOwnerOrManagerAccess(tenant.ownerId, requester);
   }
 
+  const tenantId = tenant._id;
   const amount = Number(Number(payload.amount).toFixed(2));
 
   if (payload.rentId && payload.electricBillId) {
@@ -372,25 +377,25 @@ export const createRazorpayOrderService = async (requester, payload) => {
     if (payload.paymentType !== 'rent') {
       throw new ApiError(400, 'Rent payments must use the rent payment type');
     }
-    await validateLinkedRent(payload.rentId, property._id, tenantId, amount);
+    await validateLinkedRent(payload.rentId, tenantId, amount);
   }
   if (payload.electricBillId) {
     if (payload.paymentType !== 'electricity') {
       throw new ApiError(400, 'Electricity bill payments must use the electricity payment type');
     }
-    await validateLinkedElectricBill(payload.electricBillId, property._id, tenantId, amount);
+    await validateLinkedElectricBill(payload.electricBillId, tenantId, amount);
   }
 
   const amountInPaise = Math.round(amount * 100);
-  const receipt = `pg_${String(property._id).slice(-6)}_${Date.now()}`;
+  const receipt = `pg_${String(tenantId).slice(-6)}_${Date.now()}`;
 
   const order = await razorPaycreateOrder({
     amount: amountInPaise,
     currency: 'INR',
     receipt,
     notes: {
-      organizationId: String(property.organizationId),
-      propertyId: String(property._id),
+      ownerId: String(tenant.ownerId),
+      pgId: String(tenant.pgId),
       tenantId: String(tenantId),
       ...(payload.rentId ? { rentId: String(payload.rentId) } : {}),
       ...(payload.electricBillId ? { electricBillId: String(payload.electricBillId) } : {}),
@@ -399,8 +404,8 @@ export const createRazorpayOrderService = async (requester, payload) => {
   });
 
   const payment = await Payment.create({
-    organizationId: property.organizationId,
-    propertyId: property._id,
+    ownerId: tenant.ownerId,
+    pgId: tenant.pgId,
     tenantId,
     rentId: payload.rentId || null,
     electricBillId: payload.electricBillId || null,
@@ -413,10 +418,12 @@ export const createRazorpayOrderService = async (requester, payload) => {
     notes: payload.notes,
   });
 
+  const { keyId } = getRazorpayCredentials();
+
   return {
     order,
     payment,
-    keyId: Config.razorpay_key_id,
+    keyId,
   };
 };
 
@@ -424,9 +431,7 @@ export const verifyRazorpayPaymentService = async (
   requester,
   { razorpay_order_id, razorpay_payment_id, razorpay_signature },
 ) => {
-  if (!Config.razorpay_key_secret) {
-    throw new ApiError(503, 'Razorpay is not configured on this server');
-  }
+  const { keySecret } = getRazorpayCredentials();
 
   const payment = await Payment.findOne({
     $or: [
@@ -449,7 +454,7 @@ export const verifyRazorpayPaymentService = async (
       throw new ApiError(403, 'Access denied');
     }
   } else if (requester?.role !== ROLES.TENANT) {
-    await verifyPropertyAccess(payment.propertyId, requester);
+    await verifyOwnerOrManagerAccess(payment.ownerId, requester);
   }
 
   if (payment.status === 'success') {
@@ -458,7 +463,7 @@ export const verifyRazorpayPaymentService = async (
 
   const isSignatureValid = verifyHmacSha256(
     `${razorpay_order_id}|${razorpay_payment_id}`,
-    Config.razorpay_key_secret,
+    keySecret,
     razorpay_signature,
   );
 
@@ -507,10 +512,7 @@ export const verifyRazorpayPaymentService = async (
 };
 
 export const handleRazorpayWebhookService = async (rawBody, body, signature) => {
-  const webhookSecret = Config.razorpay_key_secret;
-  if (!webhookSecret) {
-    throw new ApiError(503, 'Razorpay webhook secret is not configured');
-  }
+  const { keySecret: webhookSecret } = getRazorpayCredentials();
 
   const payloadString = rawBody ? rawBody.toString('utf8') : JSON.stringify(body || {});
   const isValid = verifyHmacSha256(payloadString, webhookSecret, signature);
@@ -604,28 +606,16 @@ export const getPaymentsService = async (requester, query = {}) => {
   const filter = {};
 
   if (requester?.role === ROLES.PG_OWNER) {
-    if (query.propertyId) {
-      await verifyPropertyAccess(query.propertyId, requester);
-      filter.propertyId = query.propertyId;
-    } else {
-      const ownedProperties = await Property.find({ ownerId: requester._id }).select('_id');
-      filter.propertyId = { $in: ownedProperties.map((p) => p._id) };
-    }
+    filter.ownerId = requester._id;
   } else if (requester?.role === ROLES.PG_MANAGER) {
-    if (query.propertyId) {
-      await verifyPropertyAccess(query.propertyId, requester);
-      filter.propertyId = query.propertyId;
-    } else {
-      const manager = await User.findById(requester._id).select('organizationId');
-      if (!manager?.organizationId) {
-        return {
-          payments: [],
-          pagination: { total: 0, page: 1, limit: Number(query.limit) || 10, totalPages: 0 },
-        };
-      }
-      filter.organizationId = manager.organizationId;
-      filter.propertyId = { $in: await getAssignedPropertyIds(requester._id) };
+    const ownerIds = await getAssignedOwnerIds(requester._id);
+    if (ownerIds.length === 0) {
+      return {
+        payments: [],
+        pagination: { total: 0, page: 1, limit: Number(query.limit) || 10, totalPages: 0 },
+      };
     }
+    filter.ownerId = { $in: ownerIds };
   } else if (requester?.role === ROLES.TENANT) {
     const tenant = await Tenant.findOne({ userId: requester._id }).select('_id');
     if (!tenant) {
@@ -636,14 +626,15 @@ export const getPaymentsService = async (requester, query = {}) => {
     }
     filter.tenantId = tenant._id;
   } else if (requester?.role === ROLES.SUPER_ADMIN) {
-    if (query.organizationId) {
-      filter.organizationId = query.organizationId;
-    }
-    if (query.propertyId) {
-      filter.propertyId = query.propertyId;
+    if (query.ownerId) {
+      filter.ownerId = query.ownerId;
     }
   } else {
     throw new ApiError(403, 'Access denied');
+  }
+
+  if (query.pgId) {
+    filter.pgId = query.pgId;
   }
 
   if (query.tenantId && requester?.role !== ROLES.TENANT) {
@@ -721,8 +712,8 @@ export const getPaymentByIdService = async (paymentId, requester) => {
     return payment;
   }
 
-  const propertyId = payment.propertyId?._id || payment.propertyId;
-  await verifyPropertyAccess(propertyId, requester);
+  const ownerId = payment.ownerId?._id || payment.ownerId;
+  await verifyOwnerOrManagerAccess(ownerId, requester);
 
   return payment;
 };
@@ -737,7 +728,7 @@ export const updatePaymentStatusService = async (paymentId, status, requester, n
     throw new ApiError(404, 'Payment not found');
   }
 
-  await verifyPropertyAccess(payment.propertyId, requester);
+  await verifyOwnerOrManagerAccess(payment.ownerId, requester);
 
   if (payment.paymentMethod === 'online') {
     throw new ApiError(400, 'Online payment status is controlled by Razorpay verification');

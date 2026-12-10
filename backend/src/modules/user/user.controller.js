@@ -7,31 +7,12 @@ import {
   createOwnerAccountService,
   editUserAvatar,
   getUserProfile,
+  getUsersService,
   loginUser,
   logoutUser,
   refreshAccessToken,
   updateUserByAuthorityService,
 } from './user.service.js';
-
-const parseDurationToMs = (value, fallbackMs) => {
-  if (!value) return fallbackMs;
-  if (typeof value === 'number' && Number.isFinite(value)) return value * 1000;
-
-  const match = String(value)
-    .trim()
-    .match(/^(\d+)(s|m|h|d)$/i);
-  if (!match) return fallbackMs;
-
-  const amount = Number(match[1]);
-  const unit = match[2].toLowerCase();
-  const multipliers = {
-    s: 1000,
-    m: 60 * 1000,
-    h: 60 * 60 * 1000,
-    d: 24 * 60 * 60 * 1000,
-  };
-  return amount * multipliers[unit];
-};
 
 const getCookieOptions = (maxAge) => {
   const isProduction = Config.env === 'production';
@@ -39,14 +20,13 @@ const getCookieOptions = (maxAge) => {
     httpOnly: true,
     secure: isProduction,
     sameSite: isProduction ? 'none' : 'lax',
-    ...(maxAge !== undefined ? { maxAge } : {}),
+    maxAge: maxAge,
   };
 };
 
 const setAuthCookies = (res, accessToken, refreshToken) => {
-  const accessMaxAge = parseDurationToMs(Config.jwt_access_expires_in, 15 * 60 * 1000);
-  const refreshMaxAge = parseDurationToMs(Config.jwt_refresh_expires_in, 7 * 24 * 60 * 60 * 1000);
-
+  const accessMaxAge = 1 * 60 * 60 * 1000;
+  const refreshMaxAge = 7 * 24 * 60 * 60 * 1000;
   res.cookie('accessToken', accessToken, getCookieOptions(accessMaxAge));
   res.cookie('refreshToken', refreshToken, getCookieOptions(refreshMaxAge));
 };
@@ -103,6 +83,11 @@ const editProfile = asyncHandler(async (req, res) => {
   return res.status(200).json(new ApiResponse(200, updatedUser, 'Avatar updated successfully'));
 });
 
+const getUsers = asyncHandler(async (req, res) => {
+  const result = await getUsersService(req.user, req.query);
+  return res.status(200).json(new ApiResponse(200, result, 'Users fetched successfully'));
+});
+
 const createOwnerAccount = asyncHandler(async (req, res) => {
   const result = await createOwnerAccountService(req.body);
   return res.status(201).json(new ApiResponse(201, result, 'Owner account created successfully'));
@@ -125,6 +110,7 @@ export {
   refreshToken,
   changePassword,
   editProfile,
+  getUsers,
   createOwnerAccount,
   createManagerAccount,
   updateAccount,

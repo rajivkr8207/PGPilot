@@ -13,7 +13,6 @@ const COMPLAINT_CATEGORIES = [
 const COMPLAINT_PRIORITIES = ['low', 'medium', 'high', 'urgent'];
 
 export const createComplaintValidator = [
-  body('propertyId').isMongoId().withMessage('Invalid property ID'),
   body('roomId').isMongoId().withMessage('Invalid room ID'),
   body('title')
     .trim()
@@ -30,7 +29,6 @@ export const createComplaintValidator = [
 export const updateComplaintValidator = [
   param('id').isMongoId().withMessage('Invalid complaint ID'),
   body('status').optional().isIn(COMPLAINT_STATUSES).withMessage('Invalid complaint status'),
-  body('assignedTo').optional({ nullable: true }).isMongoId().withMessage('Invalid assignee ID'),
   body('resolutionNote')
     .optional()
     .trim()
@@ -41,8 +39,7 @@ export const updateComplaintValidator = [
 export const complaintIdValidator = [param('id').isMongoId().withMessage('Invalid complaint ID')];
 
 export const getComplaintsQueryValidator = [
-  query('propertyId').optional().isMongoId().withMessage('Invalid property ID'),
-  query('organizationId').optional().isMongoId().withMessage('Invalid organization ID'),
+  query('pgId').optional().isMongoId().withMessage('Invalid PG ID'),
   query('tenantId').optional().isMongoId().withMessage('Invalid tenant ID'),
   query('status').optional().isIn(COMPLAINT_STATUSES).withMessage('Invalid complaint status'),
   query('category').optional().isIn(COMPLAINT_CATEGORIES).withMessage('Invalid complaint category'),

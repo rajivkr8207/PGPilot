@@ -3,12 +3,6 @@ import { body, param, query } from 'express-validator';
 const RENT_STATUSES = ['pending', 'partially_paid', 'paid', 'overdue', 'cancelled'];
 
 export const createRentValidator = [
-  body('propertyId')
-    .notEmpty()
-    .withMessage('Property ID is required')
-    .isMongoId()
-    .withMessage('Invalid property ID'),
-
   body('roomId')
     .notEmpty()
     .withMessage('Room ID is required')
@@ -131,9 +125,7 @@ export const updateRentStatusValidator = [
 export const rentIdValidator = [param('id').isMongoId().withMessage('Invalid rent ID')];
 
 export const getRentsQueryValidator = [
-  query('propertyId').optional().isMongoId().withMessage('Invalid property ID'),
-
-  query('organizationId').optional().isMongoId().withMessage('Invalid organization ID'),
+  query('pgId').optional().isMongoId().withMessage('Invalid PG ID'),
 
   query('roomId').optional().isMongoId().withMessage('Invalid room ID'),
 

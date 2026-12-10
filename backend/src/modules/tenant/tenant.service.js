@@ -1,49 +1,86 @@
 import mongoose from 'mongoose';
 import Tenant from './tenant.model.js';
 import Bed from '../bed/bed.model.js';
-import Property from '../property/property.model.js';
 import Room from '../room/room.model.js';
 import User from '../user/user.model.js';
+import ManagerAssignment from '../managerAssignment/managerAssignment.model.js';
 import { ROLES } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
-import {
-  assertManagerAssignedToProperty,
-  getAssignedPropertyIds,
-} from '../../utils/propertyAccess.js';
 
 const populateTenant = (query) =>
   query
-    .populate('userId', 'name email phone avatar isActive')
-    .populate('propertyId', 'name city')
-    .populate('roomId', 'roomNumber floorNumber')
-    .populate('bedId', 'bedNumber bedType monthlyRent status')
-    .populate('assignmentHistory.propertyId', 'name city')
+    .populate('userId', 'name username email phone avatar gender dateOfBirth isActive')
+    .populate('ownerId', 'name email phone')
+    .populate('pgId', 'name pgCode address.city')
+    .populate('roomId', 'roomNumber floorNumber status')
+    .populate('bedId', 'bedNumber bedType capacity occupiedCount monthlyRent status')
+    .populate('assignmentHistory.pgId', 'name pgCode')
     .populate('assignmentHistory.roomId', 'roomNumber floorNumber')
     .populate('assignmentHistory.bedId', 'bedNumber bedType monthlyRent');
 
-const verifyPropertyAccess = async (propertyId, requester) => {
-  if (!mongoose.isValidObjectId(propertyId)) throw new ApiError(400, 'Invalid property ID');
-  const property = await Property.findById(propertyId);
-  if (!property) throw new ApiError(404, 'Property not found');
-  if (requester?.role === ROLES.SUPER_ADMIN) return property;
-  if (requester?.role === ROLES.PG_OWNER && String(property.ownerId) === String(requester._id)) {
-    return property;
+const getAssignedOwnerIds = async (managerId) => {
+  const assignments = await ManagerAssignment.find({
+    managerId,
+    status: 'active',
+  }).select('assignedBy');
+  return assignments.map((a) => a.assignedBy);
+};
+
+const verifyOwnerOrManagerAccess = async (ownerId, requester) => {
+  const targetOwnerId = ownerId?._id || ownerId;
+  if (requester?.role === ROLES.SUPER_ADMIN) return;
+  if (requester?.role === ROLES.PG_OWNER && String(targetOwnerId) === String(requester._id)) {
+    return;
   }
   if (requester?.role === ROLES.PG_MANAGER) {
-    const manager = await User.findById(requester._id).select('organizationId');
-    if (
-      manager?.organizationId &&
-      String(manager.organizationId) === String(property.organizationId)
-    ) {
-      await assertManagerAssignedToProperty(property._id, requester._id);
-      return property;
-    }
+    const assigned = await ManagerAssignment.exists({
+      assignedBy: targetOwnerId,
+      managerId: requester._id,
+      status: 'active',
+    });
+    if (assigned) return;
   }
   throw new ApiError(403, 'Access denied');
 };
 
+const reserveBedSlot = async (bedId, roomId, session) => {
+  const reservedBed = await Bed.findOneAndUpdate(
+    {
+      _id: bedId,
+      roomId,
+      status: 'available',
+      $expr: { $lt: ['$occupiedCount', '$capacity'] },
+    },
+    { $inc: { occupiedCount: 1 } },
+    { new: true, session },
+  );
+  if (!reservedBed) throw new ApiError(409, 'Bed is no longer available');
+  if (reservedBed.occupiedCount >= reservedBed.capacity) {
+    reservedBed.status = 'occupied';
+    await reservedBed.save({ session });
+  }
+  return reservedBed;
+};
+
+const releaseBedSlot = async (bedId, roomId, session) => {
+  const releasedBed = await Bed.findOneAndUpdate(
+    {
+      _id: bedId,
+      roomId,
+      occupiedCount: { $gt: 0 },
+    },
+    { $inc: { occupiedCount: -1 } },
+    { new: true, session },
+  );
+  if (!releasedBed) throw new ApiError(409, 'Tenant bed has no occupied slots to release');
+  if (releasedBed.status === 'occupied' && releasedBed.occupiedCount < releasedBed.capacity) {
+    releasedBed.status = 'available';
+    await releasedBed.save({ session });
+  }
+  return releasedBed;
+};
+
 export const createTenantService = async (requester, payload) => {
-  const property = await verifyPropertyAccess(payload.propertyId, requester);
   if (!payload.userId && !payload.user)
     throw new ApiError(400, 'Tenant account details are required');
   if (payload.userId && payload.user) {
@@ -51,22 +88,17 @@ export const createTenantService = async (requester, payload) => {
   }
   const session = await mongoose.startSession();
   try {
-    let tenant;
+    let createdTenantId;
     await session.withTransaction(async () => {
       const [room, bed] = await Promise.all([
         Room.findById(payload.roomId).session(session),
         Bed.findById(payload.bedId).session(session),
       ]);
       if (!room) throw new ApiError(404, 'Room not found');
-      if (String(room.propertyId) !== String(property._id)) {
-        throw new ApiError(400, 'Room does not belong to the specified property');
-      }
+      await verifyOwnerOrManagerAccess(room.ownerId, requester);
       if (!bed) throw new ApiError(404, 'Bed not found');
-      if (
-        String(bed.propertyId) !== String(property._id) ||
-        String(bed.roomId) !== String(room._id)
-      ) {
-        throw new ApiError(400, 'Bed does not belong to the specified room and property');
+      if (String(bed.roomId) !== String(room._id)) {
+        throw new ApiError(400, 'Bed does not belong to the specified room');
       }
       if (room.status !== 'active') {
         throw new ApiError(400, 'Cannot check in a tenant to an inactive room');
@@ -83,22 +115,15 @@ export const createTenantService = async (requester, payload) => {
               phone: payload.user.phone,
               password: payload.user.password,
               role: ROLES.TENANT,
-              organizationId: property.organizationId,
             },
           ],
           { session },
         );
       } else {
         user = await User.findById(payload.userId)
-          .select('role isActive isBlocked organizationId')
+          .select('role isActive isBlocked')
           .session(session);
-        if (
-          !user ||
-          user.role !== ROLES.TENANT ||
-          !user.isActive ||
-          user.isBlocked ||
-          (user.organizationId && String(user.organizationId) !== String(property.organizationId))
-        ) {
+        if (!user || user.role !== ROLES.TENANT || !user.isActive || user.isBlocked) {
           throw new ApiError(400, 'A valid, active tenant user account is required');
         }
       }
@@ -109,23 +134,13 @@ export const createTenantService = async (requester, payload) => {
         );
       }
 
-      const reservedBed = await Bed.findOneAndUpdate(
-        {
-          _id: bed._id,
-          propertyId: property._id,
-          roomId: room._id,
-          status: 'available',
-        },
-        { $set: { status: 'occupied' } },
-        { new: true, session },
-      );
-      if (!reservedBed) throw new ApiError(409, 'Bed is no longer available');
+      const reservedBed = await reserveBedSlot(bed._id, room._id, session);
 
-      [tenant] = await Tenant.create(
+      const [tenant] = await Tenant.create(
         [
           {
-            organizationId: property.organizationId,
-            propertyId: property._id,
+            ownerId: room.ownerId,
+            pgId: room.pgId,
             userId: user._id,
             roomId: room._id,
             bedId: reservedBed._id,
@@ -142,10 +157,11 @@ export const createTenantService = async (requester, payload) => {
         ],
         { session },
       );
+      createdTenantId = tenant._id;
     });
-    return tenant;
+    return populateTenant(Tenant.findById(createdTenantId));
   } catch (error) {
-    if (error?.code === 11000) throw new ApiError(409, 'Tenant account or bed is already assigned');
+    if (error?.code === 11000) throw new ApiError(409, 'Tenant account is already assigned');
     throw error;
   } finally {
     await session.endSession();
@@ -157,32 +173,20 @@ export const getTenantsService = async (requester, query = {}) => {
   if (requester?.role === ROLES.TENANT) {
     filter.userId = requester._id;
   } else if (requester?.role === ROLES.PG_OWNER) {
-    if (query.propertyId) {
-      await verifyPropertyAccess(query.propertyId, requester);
-      filter.propertyId = query.propertyId;
-    } else {
-      const properties = await Property.find({ ownerId: requester._id }).select('_id');
-      filter.propertyId = { $in: properties.map(({ _id }) => _id) };
-    }
+    filter.ownerId = requester._id;
   } else if (requester?.role === ROLES.PG_MANAGER) {
-    if (query.propertyId) {
-      await verifyPropertyAccess(query.propertyId, requester);
-      filter.propertyId = query.propertyId;
-    } else {
-      const manager = await User.findById(requester._id).select('organizationId');
-      if (!manager?.organizationId) {
-        return { tenants: [], pagination: { total: 0, page: 1, limit: 10, totalPages: 0 } };
-      }
-      filter.organizationId = manager.organizationId;
-      filter.propertyId = { $in: await getAssignedPropertyIds(requester._id) };
+    const ownerIds = await getAssignedOwnerIds(requester._id);
+    if (ownerIds.length === 0) {
+      return { tenants: [], pagination: { total: 0, page: 1, limit: 10, totalPages: 0 } };
     }
+    filter.ownerId = { $in: ownerIds };
   } else if (requester?.role === ROLES.SUPER_ADMIN) {
-    if (query.propertyId) filter.propertyId = query.propertyId;
-    if (query.organizationId) filter.organizationId = query.organizationId;
+    if (query.ownerId) filter.ownerId = query.ownerId;
   } else {
     throw new ApiError(403, 'Access denied');
   }
 
+  if (query.pgId) filter.pgId = query.pgId;
   if (query.roomId) filter.roomId = query.roomId;
   if (query.bedId) filter.bedId = query.bedId;
   if (query.status && requester?.role !== ROLES.TENANT) filter.status = query.status;
@@ -207,7 +211,7 @@ export const getTenantByIdService = async (tenantId, requester) => {
       throw new ApiError(403, 'Access denied');
     }
   } else {
-    await verifyPropertyAccess(tenant.propertyId?._id || tenant.propertyId, requester);
+    await verifyOwnerOrManagerAccess(tenant.ownerId?._id || tenant.ownerId, requester);
   }
   return tenant;
 };
@@ -222,7 +226,7 @@ export const updateTenantService = async (tenantId, requester, payload) => {
   if (!mongoose.isValidObjectId(tenantId)) throw new ApiError(400, 'Invalid tenant ID');
   const existing = await Tenant.findById(tenantId);
   if (!existing) throw new ApiError(404, 'Tenant not found');
-  await verifyPropertyAccess(existing.propertyId, requester);
+  await verifyOwnerOrManagerAccess(existing.ownerId, requester);
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
@@ -255,26 +259,10 @@ export const updateTenantService = async (tenantId, requester, payload) => {
           if (checkoutDate < tenant.checkInDate || checkoutDate > new Date()) {
             throw new ApiError(400, 'Actual check-out date must be between check-in and today');
           }
-          const otherOccupant = await Tenant.exists({
-            _id: { $ne: tenant._id },
-            bedId: tenant.bedId,
-            status: { $in: ['active', 'notice_period'] },
-          }).session(session);
-          if (otherOccupant) throw new ApiError(409, 'Bed has another active tenant');
-          const releasedBed = await Bed.findOneAndUpdate(
-            { _id: tenant.bedId, status: 'occupied' },
-            { $set: { status: 'available' } },
-            { new: true, session },
-          );
-          if (!releasedBed) throw new ApiError(409, 'Tenant bed is not marked as occupied');
+          await releaseBedSlot(tenant.bedId, tenant.roomId, session);
           tenant.actualCheckOutDate = checkoutDate;
         } else if (!isCurrentlyActive && willBeActive) {
-          const reservedBed = await Bed.findOneAndUpdate(
-            { _id: tenant.bedId, status: 'available' },
-            { $set: { status: 'occupied' } },
-            { new: true, session },
-          );
-          if (!reservedBed) throw new ApiError(409, 'Tenant bed is no longer available');
+          await reserveBedSlot(tenant.bedId, tenant.roomId, session);
           tenant.actualCheckOutDate = null;
         }
         tenant.status = payload.status;
@@ -314,14 +302,10 @@ export const transferTenantService = async (tenantId, requester, payload) => {
         throw new ApiError(409, 'Only current tenants can be transferred');
       }
 
-      const sourceProperty = await verifyPropertyAccess(tenant.propertyId, requester);
+      await verifyOwnerOrManagerAccess(tenant.ownerId, requester);
       const currentBed = await Bed.findById(tenant.bedId).session(session);
-      if (
-        !currentBed ||
-        String(currentBed.propertyId) !== String(sourceProperty._id) ||
-        String(currentBed.roomId) !== String(tenant.roomId)
-      ) {
-        throw new ApiError(409, 'Current tenant bed has an invalid room or property assignment');
+      if (!currentBed || String(currentBed.roomId) !== String(tenant.roomId)) {
+        throw new ApiError(409, 'Current tenant bed has an invalid room assignment');
       }
 
       const destinationBed = await Bed.findById(payload.bedId).session(session);
@@ -330,69 +314,33 @@ export const transferTenantService = async (tenantId, requester, payload) => {
         throw new ApiError(400, 'Choose a different destination bed');
       }
 
-      const destinationProperty = await verifyPropertyAccess(destinationBed.propertyId, requester);
-      if (
-        String(destinationProperty.organizationId) !== String(tenant.organizationId) ||
-        String(destinationBed.organizationId) !== String(destinationProperty.organizationId)
-      ) {
-        throw new ApiError(403, 'Tenant transfers must stay within the same organization');
-      }
+      await verifyOwnerOrManagerAccess(destinationBed.ownerId, requester);
       const destinationRoom = await Room.findById(destinationBed.roomId).session(session);
-      if (
-        !destinationRoom ||
-        String(destinationRoom.propertyId) !== String(destinationProperty._id) ||
-        String(destinationRoom.organizationId) !== String(destinationProperty.organizationId)
-      ) {
+      if (!destinationRoom) {
         throw new ApiError(400, 'Destination bed has an invalid room assignment');
       }
       if (destinationRoom.status !== 'active') {
         throw new ApiError(409, 'Destination room is not available for tenant assignments');
       }
 
-      const existingOccupant = await Tenant.exists({
-        _id: { $ne: tenant._id },
-        bedId: destinationBed._id,
-        status: { $in: ['active', 'notice_period'] },
-      }).session(session);
-      if (existingOccupant) throw new ApiError(409, 'Destination bed already has an active tenant');
-
       const transferDate = payload.transferDate || new Date();
       if (transferDate < tenant.checkInDate || transferDate > new Date()) {
         throw new ApiError(400, 'Transfer date must be between check-in and today');
       }
-      const reservedBed = await Bed.findOneAndUpdate(
-        {
-          _id: destinationBed._id,
-          propertyId: destinationProperty._id,
-          roomId: destinationRoom._id,
-          status: 'available',
-        },
-        { $set: { status: 'occupied' } },
-        { new: true, session },
-      );
-      if (!reservedBed) throw new ApiError(409, 'Destination bed is no longer available');
 
-      const releasedBed = await Bed.findOneAndUpdate(
-        {
-          _id: tenant.bedId,
-          propertyId: tenant.propertyId,
-          roomId: tenant.roomId,
-          status: 'occupied',
-        },
-        { $set: { status: 'available' } },
-        { new: true, session },
-      );
-      if (!releasedBed) throw new ApiError(409, 'Current tenant bed is not marked as occupied');
+      const reservedBed = await reserveBedSlot(destinationBed._id, destinationRoom._id, session);
+      await releaseBedSlot(tenant.bedId, tenant.roomId, session);
 
       tenant.assignmentHistory.push({
-        propertyId: sourceProperty._id,
+        pgId: tenant.pgId,
         roomId: tenant.roomId,
         bedId: tenant.bedId,
         checkInDate: tenant.checkInDate,
         checkOutDate: transferDate,
         monthlyRent: tenant.monthlyRent,
       });
-      tenant.propertyId = destinationProperty._id;
+      tenant.ownerId = destinationRoom.ownerId;
+      tenant.pgId = destinationRoom.pgId;
       tenant.roomId = destinationRoom._id;
       tenant.bedId = reservedBed._id;
       tenant.checkInDate = transferDate;

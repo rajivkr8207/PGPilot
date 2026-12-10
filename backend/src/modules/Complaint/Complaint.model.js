@@ -2,16 +2,16 @@ import mongoose from 'mongoose';
 
 const complaintSchema = new mongoose.Schema(
   {
-    organizationId: {
+    ownerId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'Organization',
+      ref: 'User',
       required: true,
       index: true,
     },
 
-    propertyId: {
+    pgId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'Property',
+      ref: 'PG',
       required: true,
       index: true,
     },
@@ -62,12 +62,6 @@ const complaintSchema = new mongoose.Schema(
       default: 'open',
     },
 
-    assignedTo: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'User',
-      default: null,
-    },
-
     resolvedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
@@ -105,8 +99,7 @@ const complaintSchema = new mongoose.Schema(
 );
 
 complaintSchema.index({
-  organizationId: 1,
-  propertyId: 1,
+  pgId: 1,
   status: 1,
   createdAt: -1,
 });

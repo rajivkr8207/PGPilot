@@ -2,72 +2,56 @@ import mongoose from 'mongoose';
 import Rent from './rent.model.js';
 import Tenant from '../tenant/tenant.model.js';
 import Room from '../room/room.model.js';
-import Property from '../property/property.model.js';
-import User from '../user/user.model.js';
 import Payment from '../payment/payment.model.js';
+import ManagerAssignment from '../managerAssignment/managerAssignment.model.js';
 import { ROLES } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
-import {
-  assertManagerAssignedToProperty,
-  getAssignedPropertyIds,
-} from '../../utils/propertyAccess.js';
 
 const EDITABLE_RENT_FIELDS = ['rentAmount', 'dueDate', 'notes'];
 
 const populateRentQuery = (query) => {
   let populated = query
-    .populate('organizationId', 'name status')
-    .populate('propertyId', 'name city ownerId')
+    .populate('ownerId', 'name email phone')
+    .populate('pgId', 'name pgCode')
     .populate('roomId', 'roomNumber floorNumber');
 
   populated = populated.populate({
     path: 'tenantId',
     select: 'userId tenantCode status',
-    populate: { path: 'userId', select: 'name email phone' },
+    populate: { path: 'userId', select: 'name username email phone' },
   });
 
   return populated;
 };
 
-const verifyPropertyAccess = async (propertyId, requester) => {
-  if (!mongoose.isValidObjectId(propertyId)) {
-    throw new ApiError(400, 'Invalid property ID');
-  }
+const getAssignedOwnerIds = async (managerId) => {
+  const assignments = await ManagerAssignment.find({
+    managerId,
+    status: 'active',
+  }).select('assignedBy');
+  return assignments.map((a) => a.assignedBy);
+};
 
-  const property = await Property.findById(propertyId);
-  if (!property) {
-    throw new ApiError(404, 'Property not found');
-  }
-
+const verifyOwnerOrManagerAccess = async (ownerId, requester) => {
+  const targetOwnerId = ownerId?._id || ownerId;
   if (requester?.role === ROLES.SUPER_ADMIN) {
-    return property;
+    return;
   }
-
-  if (requester?.role === ROLES.PG_OWNER) {
-    if (String(property.ownerId) !== String(requester._id)) {
-      throw new ApiError(403, 'Access denied: You do not own this property');
-    }
-    return property;
+  if (requester?.role === ROLES.PG_OWNER && String(targetOwnerId) === String(requester._id)) {
+    return;
   }
-
   if (requester?.role === ROLES.PG_MANAGER) {
-    const manager = await User.findById(requester._id).select('organizationId');
-    if (
-      !manager?.organizationId ||
-      String(manager.organizationId) !== String(property.organizationId)
-    ) {
-      throw new ApiError(403, 'Access denied: Property is outside your organization');
-    }
-    await assertManagerAssignedToProperty(property._id, requester._id);
-    return property;
+    const assigned = await ManagerAssignment.exists({
+      assignedBy: targetOwnerId,
+      managerId: requester._id,
+      status: 'active',
+    });
+    if (assigned) return;
   }
-
   throw new ApiError(403, 'Access denied');
 };
 
 export const createRentService = async (requester, payload) => {
-  const property = await verifyPropertyAccess(payload.propertyId, requester);
-
   if (!mongoose.isValidObjectId(payload.roomId)) {
     throw new ApiError(400, 'Invalid room ID');
   }
@@ -76,10 +60,7 @@ export const createRentService = async (requester, payload) => {
   if (!room) {
     throw new ApiError(404, 'Room not found');
   }
-
-  if (String(room.propertyId) !== String(property._id)) {
-    throw new ApiError(400, 'Room does not belong to the specified property');
-  }
+  await verifyOwnerOrManagerAccess(room.ownerId, requester);
 
   if (!mongoose.isValidObjectId(payload.tenantId)) {
     throw new ApiError(400, 'Invalid tenant ID');
@@ -88,12 +69,8 @@ export const createRentService = async (requester, payload) => {
   if (!tenant) {
     throw new ApiError(404, 'Tenant not found');
   }
-  if (
-    String(tenant.propertyId) !== String(property._id) ||
-    String(tenant.roomId) !== String(room._id) ||
-    tenant.status === 'vacated'
-  ) {
-    throw new ApiError(400, 'Tenant is not currently assigned to this room and property');
+  if (String(tenant.roomId) !== String(room._id) || tenant.status === 'vacated') {
+    throw new ApiError(400, 'Tenant is not currently assigned to this room');
   }
 
   const existingRent = await Rent.findOne({
@@ -116,8 +93,8 @@ export const createRentService = async (requester, payload) => {
   }
 
   return Rent.create({
-    organizationId: property.organizationId,
-    propertyId: property._id,
+    ownerId: room.ownerId,
+    pgId: room.pgId,
     roomId: room._id,
     tenantId: payload.tenantId,
     billingMonth: payload.billingMonth,
@@ -135,28 +112,16 @@ export const getRentsService = async (requester, query = {}) => {
   const filter = {};
 
   if (requester?.role === ROLES.PG_OWNER) {
-    if (query.propertyId) {
-      await verifyPropertyAccess(query.propertyId, requester);
-      filter.propertyId = query.propertyId;
-    } else {
-      const ownedProperties = await Property.find({ ownerId: requester._id }).select('_id');
-      filter.propertyId = { $in: ownedProperties.map((p) => p._id) };
-    }
+    filter.ownerId = requester._id;
   } else if (requester?.role === ROLES.PG_MANAGER) {
-    if (query.propertyId) {
-      await verifyPropertyAccess(query.propertyId, requester);
-      filter.propertyId = query.propertyId;
-    } else {
-      const manager = await User.findById(requester._id).select('organizationId');
-      if (!manager?.organizationId) {
-        return {
-          rents: [],
-          pagination: { total: 0, page: 1, limit: Number(query.limit) || 10, totalPages: 0 },
-        };
-      }
-      filter.organizationId = manager.organizationId;
-      filter.propertyId = { $in: await getAssignedPropertyIds(requester._id) };
+    const ownerIds = await getAssignedOwnerIds(requester._id);
+    if (ownerIds.length === 0) {
+      return {
+        rents: [],
+        pagination: { total: 0, page: 1, limit: Number(query.limit) || 10, totalPages: 0 },
+      };
     }
+    filter.ownerId = { $in: ownerIds };
   } else if (requester?.role === ROLES.TENANT) {
     const tenant = await Tenant.findOne({ userId: requester._id }).select('_id');
     if (!tenant) {
@@ -167,14 +132,15 @@ export const getRentsService = async (requester, query = {}) => {
     }
     filter.tenantId = tenant._id;
   } else if (requester?.role === ROLES.SUPER_ADMIN) {
-    if (query.organizationId) {
-      filter.organizationId = query.organizationId;
-    }
-    if (query.propertyId) {
-      filter.propertyId = query.propertyId;
+    if (query.ownerId) {
+      filter.ownerId = query.ownerId;
     }
   } else {
     throw new ApiError(403, 'Access denied');
+  }
+
+  if (query.pgId) {
+    filter.pgId = query.pgId;
   }
 
   if (query.roomId) {
@@ -238,8 +204,8 @@ export const getRentByIdService = async (rentId, requester) => {
     return rent;
   }
 
-  const propertyId = rent.propertyId?._id || rent.propertyId;
-  await verifyPropertyAccess(propertyId, requester);
+  const ownerId = rent.ownerId?._id || rent.ownerId;
+  await verifyOwnerOrManagerAccess(ownerId, requester);
 
   return rent;
 };
@@ -268,7 +234,7 @@ export const updateRentService = async (rentId, requester, payload) => {
     throw new ApiError(404, 'Rent record not found');
   }
 
-  await verifyPropertyAccess(rent.propertyId, requester);
+  await verifyOwnerOrManagerAccess(rent.ownerId, requester);
 
   if (updateData.rentAmount !== undefined) {
     if (await Payment.exists({ rentId: rent._id, status: 'pending' })) {
@@ -311,7 +277,7 @@ export const recordRentPaymentService = async (
     throw new ApiError(404, 'Rent record not found');
   }
 
-  await verifyPropertyAccess(rent.propertyId, requester);
+  await verifyOwnerOrManagerAccess(rent.ownerId, requester);
 
   if (!['cash', 'upi', 'bank_transfer', 'card'].includes(paymentMethod)) {
     throw new ApiError(400, 'Rent payments recorded here must use an offline payment method');
@@ -354,8 +320,8 @@ export const recordRentPaymentService = async (
       await Payment.create(
         [
           {
-            organizationId: currentRent.organizationId,
-            propertyId: currentRent.propertyId,
+            ownerId: currentRent.ownerId,
+            pgId: currentRent.pgId,
             tenantId: currentRent.tenantId,
             rentId: currentRent._id,
             amount: paymentAmount,
@@ -393,7 +359,7 @@ export const updateRentStatusService = async (rentId, status, requester) => {
     throw new ApiError(404, 'Rent record not found');
   }
 
-  await verifyPropertyAccess(rent.propertyId, requester);
+  await verifyOwnerOrManagerAccess(rent.ownerId, requester);
 
   if (!['overdue', 'cancelled'].includes(status)) {
     throw new ApiError(400, 'Rent payment status is derived from recorded payments');
@@ -423,7 +389,7 @@ export const deleteRentService = async (rentId, requester) => {
     throw new ApiError(404, 'Rent record not found');
   }
 
-  await verifyPropertyAccess(rent.propertyId, requester);
+  await verifyOwnerOrManagerAccess(rent.ownerId, requester);
 
   if (rent.paidAmount > 0) {
     throw new ApiError(

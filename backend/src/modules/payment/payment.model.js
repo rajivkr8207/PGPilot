@@ -2,16 +2,16 @@ import mongoose from 'mongoose';
 
 const paymentSchema = new mongoose.Schema(
   {
-    organizationId: {
+    ownerId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'Organization',
+      ref: 'User',
       required: true,
       index: true,
     },
 
-    propertyId: {
+    pgId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'Property',
+      ref: 'PG',
       required: true,
       index: true,
     },
@@ -100,7 +100,6 @@ const paymentSchema = new mongoose.Schema(
   },
 );
 
-paymentSchema.index({ organizationId: 1, propertyId: 1, paymentDate: -1 });
 paymentSchema.index(
   { transactionId: 1 },
   {

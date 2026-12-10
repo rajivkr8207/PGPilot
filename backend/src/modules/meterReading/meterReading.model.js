@@ -2,16 +2,16 @@ import mongoose from 'mongoose';
 
 const meterReadingSchema = new mongoose.Schema(
   {
-    organizationId: {
+    ownerId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'Organization',
+      ref: 'User',
       required: true,
       index: true,
     },
 
-    propertyId: {
+    pgId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'Property',
+      ref: 'PG',
       required: true,
       index: true,
     },
@@ -82,12 +82,6 @@ meterReadingSchema.pre('validate', function () {
   } else {
     this.unitsConsumed = this.currentReading - this.previousReading;
   }
-});
-
-meterReadingSchema.index({
-  propertyId: 1,
-  roomId: 1,
-  readingDate: -1,
 });
 
 const MeterReading = mongoose.model('MeterReading', meterReadingSchema);

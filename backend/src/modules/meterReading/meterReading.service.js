@@ -1,57 +1,51 @@
 import mongoose from 'mongoose';
 import MeterReading from './meterReading.model.js';
 import ElectricBill from '../electricBill/electricBill.model.js';
-import Property from '../property/property.model.js';
 import Room from '../room/room.model.js';
 import Tenant from '../tenant/tenant.model.js';
-import User from '../user/user.model.js';
+import ManagerAssignment from '../managerAssignment/managerAssignment.model.js';
 import { ROLES } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
-import {
-  assertManagerAssignedToProperty,
-  getAssignedPropertyIds,
-} from '../../utils/propertyAccess.js';
 
 const populateReading = (query) =>
   query
-    .populate('propertyId', 'name city')
+    .populate('ownerId', 'name email phone')
+    .populate('pgId', 'name pgCode')
     .populate('roomId', 'roomNumber floorNumber')
     .populate('recordedBy', 'name email');
 
-const verifyPropertyAccess = async (propertyId, requester) => {
-  if (!mongoose.isValidObjectId(propertyId)) {
-    throw new ApiError(400, 'Invalid property ID');
-  }
-  const property = await Property.findById(propertyId);
-  if (!property) throw new ApiError(404, 'Property not found');
-  if (requester?.role === ROLES.SUPER_ADMIN) return property;
-  if (requester?.role === ROLES.PG_OWNER && String(property.ownerId) === String(requester._id)) {
-    return property;
+const getAssignedOwnerIds = async (managerId) => {
+  const assignments = await ManagerAssignment.find({
+    managerId,
+    status: 'active',
+  }).select('assignedBy');
+  return assignments.map((a) => a.assignedBy);
+};
+
+const verifyOwnerOrManagerAccess = async (ownerId, requester) => {
+  const targetOwnerId = ownerId?._id || ownerId;
+  if (requester?.role === ROLES.SUPER_ADMIN) return;
+  if (requester?.role === ROLES.PG_OWNER && String(targetOwnerId) === String(requester._id)) {
+    return;
   }
   if (requester?.role === ROLES.PG_MANAGER) {
-    const manager = await User.findById(requester._id).select('organizationId');
-    if (
-      manager?.organizationId &&
-      String(manager.organizationId) === String(property.organizationId)
-    ) {
-      await assertManagerAssignedToProperty(property._id, requester._id);
-      return property;
-    }
+    const assigned = await ManagerAssignment.exists({
+      assignedBy: targetOwnerId,
+      managerId: requester._id,
+      status: 'active',
+    });
+    if (assigned) return;
   }
   throw new ApiError(403, 'Access denied');
 };
 
 export const createMeterReadingService = async (requester, payload) => {
-  const property = await verifyPropertyAccess(payload.propertyId, requester);
   const room = await Room.findById(payload.roomId);
   if (!room) throw new ApiError(404, 'Room not found');
-  if (String(room.propertyId) !== String(property._id)) {
-    throw new ApiError(400, 'Room does not belong to the specified property');
-  }
+  await verifyOwnerOrManagerAccess(room.ownerId, requester);
 
   const readingDate = payload.readingDate || new Date();
   const previousReadingRecord = await MeterReading.findOne({
-    propertyId: property._id,
     roomId: room._id,
   }).sort({ readingDate: -1, createdAt: -1 });
   if (previousReadingRecord && readingDate <= previousReadingRecord.readingDate) {
@@ -59,14 +53,13 @@ export const createMeterReadingService = async (requester, payload) => {
   }
 
   const tenants = await Tenant.find({
-    propertyId: property._id,
     roomId: room._id,
     status: { $in: ['active', 'notice_period'] },
   }).sort({ checkInDate: -1, createdAt: -1 });
 
   return MeterReading.create({
-    organizationId: property.organizationId,
-    propertyId: property._id,
+    ownerId: room.ownerId,
+    pgId: room.pgId,
     roomId: room._id,
     tenantId: tenants.length === 1 ? tenants[0]._id : null,
     tenantIds: tenants.map((tenant) => tenant._id),
@@ -90,32 +83,20 @@ export const getMeterReadingsService = async (requester, query = {}) => {
     }
     filter.$or = [{ tenantId: tenant._id }, { tenantIds: tenant._id }];
   } else if (requester?.role === ROLES.PG_OWNER) {
-    if (query.propertyId) {
-      await verifyPropertyAccess(query.propertyId, requester);
-      filter.propertyId = query.propertyId;
-    } else {
-      const properties = await Property.find({ ownerId: requester._id }).select('_id');
-      filter.propertyId = { $in: properties.map(({ _id }) => _id) };
-    }
+    filter.ownerId = requester._id;
   } else if (requester?.role === ROLES.PG_MANAGER) {
-    if (query.propertyId) {
-      await verifyPropertyAccess(query.propertyId, requester);
-      filter.propertyId = query.propertyId;
-    } else {
-      const manager = await User.findById(requester._id).select('organizationId');
-      if (!manager?.organizationId) {
-        return { meterReadings: [], pagination: { total: 0, page: 1, limit: 10, totalPages: 0 } };
-      }
-      filter.organizationId = manager.organizationId;
-      filter.propertyId = { $in: await getAssignedPropertyIds(requester._id) };
+    const ownerIds = await getAssignedOwnerIds(requester._id);
+    if (ownerIds.length === 0) {
+      return { meterReadings: [], pagination: { total: 0, page: 1, limit: 10, totalPages: 0 } };
     }
+    filter.ownerId = { $in: ownerIds };
   } else if (requester?.role === ROLES.SUPER_ADMIN) {
-    if (query.propertyId) filter.propertyId = query.propertyId;
-    if (query.organizationId) filter.organizationId = query.organizationId;
+    if (query.ownerId) filter.ownerId = query.ownerId;
   } else {
     throw new ApiError(403, 'Access denied');
   }
 
+  if (query.pgId) filter.pgId = query.pgId;
   if (query.roomId) filter.roomId = query.roomId;
   if (query.tenantId && requester?.role !== ROLES.TENANT) filter.tenantId = query.tenantId;
 
@@ -148,7 +129,7 @@ export const getMeterReadingByIdService = async (readingId, requester) => {
       throw new ApiError(403, 'Access denied');
     }
   } else {
-    await verifyPropertyAccess(reading.propertyId?._id || reading.propertyId, requester);
+    await verifyOwnerOrManagerAccess(reading.ownerId?._id || reading.ownerId, requester);
   }
   return reading;
 };
@@ -157,12 +138,11 @@ export const updateMeterReadingService = async (readingId, requester, payload) =
   if (!mongoose.isValidObjectId(readingId)) throw new ApiError(400, 'Invalid meter reading ID');
   const reading = await MeterReading.findById(readingId);
   if (!reading) throw new ApiError(404, 'Meter reading not found');
-  await verifyPropertyAccess(reading.propertyId, requester);
+  await verifyOwnerOrManagerAccess(reading.ownerId, requester);
   if (await ElectricBill.exists({ meterReadingId: reading._id })) {
     throw new ApiError(409, 'A meter reading linked to a bill cannot be edited');
   }
   const laterReading = await MeterReading.exists({
-    propertyId: reading.propertyId,
     roomId: reading.roomId,
     readingDate: { $gt: reading.readingDate },
   });
@@ -177,12 +157,11 @@ export const deleteMeterReadingService = async (readingId, requester) => {
   if (!mongoose.isValidObjectId(readingId)) throw new ApiError(400, 'Invalid meter reading ID');
   const reading = await MeterReading.findById(readingId);
   if (!reading) throw new ApiError(404, 'Meter reading not found');
-  await verifyPropertyAccess(reading.propertyId, requester);
+  await verifyOwnerOrManagerAccess(reading.ownerId, requester);
   if (await ElectricBill.exists({ meterReadingId: reading._id })) {
     throw new ApiError(409, 'A meter reading linked to a bill cannot be deleted');
   }
   const laterReading = await MeterReading.exists({
-    propertyId: reading.propertyId,
     roomId: reading.roomId,
     readingDate: { $gt: reading.readingDate },
   });

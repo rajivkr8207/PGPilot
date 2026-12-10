@@ -2,16 +2,16 @@ import mongoose from 'mongoose';
 
 const foodMenuSchema = new mongoose.Schema(
   {
-    organizationId: {
+    ownerId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'Organization',
+      ref: 'User',
       required: true,
       index: true,
     },
 
-    propertyId: {
+    pgId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'Property',
+      ref: 'PG',
       required: true,
       index: true,
     },
@@ -121,22 +121,7 @@ const foodMenuSchema = new mongoose.Schema(
   },
 );
 
-// Ek property mein ek weekday ka ek menu.
-foodMenuSchema.index(
-  {
-    propertyId: 1,
-    day: 1,
-  },
-  {
-    unique: true,
-  },
-);
-
-foodMenuSchema.index({
-  organizationId: 1,
-  propertyId: 1,
-  isActive: 1,
-});
+foodMenuSchema.index({ pgId: 1, day: 1 }, { unique: true });
 
 const FoodMenu = mongoose.model('FoodMenu', foodMenuSchema);
 

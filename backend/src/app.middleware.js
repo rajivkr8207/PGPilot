@@ -39,7 +39,7 @@ export const Middleware = (app) => {
   app.use(cors(corsOption));
   app.use(
     morgan('dev', {
-      skip: (req, res) => {
+      skip: (req, _res) => {
         return req.url.startsWith('/api/v1/payments/webhook');
       },
     }),

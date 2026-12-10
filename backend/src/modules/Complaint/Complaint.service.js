@@ -1,21 +1,16 @@
 import mongoose from 'mongoose';
 import Complaint from './Complaint.model.js';
-import Property from '../property/property.model.js';
 import Room from '../room/room.model.js';
 import Tenant from '../tenant/tenant.model.js';
-import User from '../user/user.model.js';
+import ManagerAssignment from '../managerAssignment/managerAssignment.model.js';
 import { ROLES } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
-import {
-  assertManagerAssignedToProperty,
-  getAssignedPropertyIds,
-} from '../../utils/propertyAccess.js';
 
 const populateComplaint = (query) =>
   query
-    .populate('propertyId', 'name city')
+    .populate('ownerId', 'name email phone')
+    .populate('pgId', 'name pgCode')
     .populate('roomId', 'roomNumber floorNumber')
-    .populate('assignedTo', 'name email role')
     .populate('resolvedBy', 'name email role')
     .populate({
       path: 'tenantId',
@@ -23,46 +18,44 @@ const populateComplaint = (query) =>
       populate: { path: 'userId', select: 'name email phone' },
     });
 
-const verifyPropertyAccess = async (propertyId, requester) => {
-  if (!mongoose.isValidObjectId(propertyId)) throw new ApiError(400, 'Invalid property ID');
-  const property = await Property.findById(propertyId);
-  if (!property) throw new ApiError(404, 'Property not found');
-  if (requester?.role === ROLES.SUPER_ADMIN) return property;
-  if (requester?.role === ROLES.PG_OWNER && String(property.ownerId) === String(requester._id)) {
-    return property;
+const getAssignedOwnerIds = async (managerId) => {
+  const assignments = await ManagerAssignment.find({
+    managerId,
+    status: 'active',
+  }).select('assignedBy');
+  return assignments.map((a) => a.assignedBy);
+};
+
+const verifyOwnerOrManagerAccess = async (ownerId, requester) => {
+  const targetOwnerId = ownerId?._id || ownerId;
+  if (requester?.role === ROLES.SUPER_ADMIN) return;
+  if (requester?.role === ROLES.PG_OWNER && String(targetOwnerId) === String(requester._id)) {
+    return;
   }
   if (requester?.role === ROLES.PG_MANAGER) {
-    const manager = await User.findById(requester._id).select('organizationId');
-    if (
-      manager?.organizationId &&
-      String(manager.organizationId) === String(property.organizationId)
-    ) {
-      await assertManagerAssignedToProperty(property._id, requester._id);
-      return property;
-    }
+    const assigned = await ManagerAssignment.exists({
+      assignedBy: targetOwnerId,
+      managerId: requester._id,
+      status: 'active',
+    });
+    if (assigned) return;
   }
   throw new ApiError(403, 'Access denied');
 };
 
 export const createComplaintService = async (requester, payload) => {
-  const property = await Property.findById(payload.propertyId);
-  if (!property) throw new ApiError(404, 'Property not found');
   const room = await Room.findById(payload.roomId);
   if (!room) throw new ApiError(404, 'Room not found');
-  if (String(room.propertyId) !== String(property._id)) {
-    throw new ApiError(400, 'Room does not belong to the specified property');
-  }
   const tenant = await Tenant.findOne({
     userId: requester._id,
-    propertyId: property._id,
     roomId: room._id,
     status: { $in: ['active', 'notice_period'] },
-  }).select('_id');
+  }).select('_id ownerId pgId');
   if (!tenant) throw new ApiError(403, 'You can only submit complaints for your assigned room');
 
   return Complaint.create({
-    organizationId: property.organizationId,
-    propertyId: property._id,
+    ownerId: tenant.ownerId || room.ownerId,
+    pgId: tenant.pgId || room.pgId,
     tenantId: tenant._id,
     roomId: room._id,
     title: payload.title,
@@ -81,32 +74,20 @@ export const getComplaintsService = async (requester, query = {}) => {
     }
     filter.tenantId = tenant._id;
   } else if (requester?.role === ROLES.PG_OWNER) {
-    if (query.propertyId) {
-      await verifyPropertyAccess(query.propertyId, requester);
-      filter.propertyId = query.propertyId;
-    } else {
-      const properties = await Property.find({ ownerId: requester._id }).select('_id');
-      filter.propertyId = { $in: properties.map(({ _id }) => _id) };
-    }
+    filter.ownerId = requester._id;
   } else if (requester?.role === ROLES.PG_MANAGER) {
-    if (query.propertyId) {
-      await verifyPropertyAccess(query.propertyId, requester);
-      filter.propertyId = query.propertyId;
-    } else {
-      const manager = await User.findById(requester._id).select('organizationId');
-      if (!manager?.organizationId) {
-        return { complaints: [], pagination: { total: 0, page: 1, limit: 10, totalPages: 0 } };
-      }
-      filter.organizationId = manager.organizationId;
-      filter.propertyId = { $in: await getAssignedPropertyIds(requester._id) };
+    const ownerIds = await getAssignedOwnerIds(requester._id);
+    if (ownerIds.length === 0) {
+      return { complaints: [], pagination: { total: 0, page: 1, limit: 10, totalPages: 0 } };
     }
+    filter.ownerId = { $in: ownerIds };
   } else if (requester?.role === ROLES.SUPER_ADMIN) {
-    if (query.propertyId) filter.propertyId = query.propertyId;
-    if (query.organizationId) filter.organizationId = query.organizationId;
+    if (query.ownerId) filter.ownerId = query.ownerId;
   } else {
     throw new ApiError(403, 'Access denied');
   }
 
+  if (query.pgId) filter.pgId = query.pgId;
   if (query.status) filter.status = query.status;
   if (query.category) filter.category = query.category;
   if (query.priority) filter.priority = query.priority;
@@ -134,7 +115,7 @@ export const getComplaintByIdService = async (complaintId, requester) => {
     if (!tenant || String(tenant.userId) !== String(requester._id))
       throw new ApiError(403, 'Access denied');
   } else {
-    await verifyPropertyAccess(complaint.propertyId?._id || complaint.propertyId, requester);
+    await verifyOwnerOrManagerAccess(complaint.ownerId?._id || complaint.ownerId, requester);
   }
   return complaint;
 };
@@ -143,43 +124,11 @@ export const updateComplaintService = async (complaintId, requester, payload) =>
   if (!mongoose.isValidObjectId(complaintId)) throw new ApiError(400, 'Invalid complaint ID');
   const complaint = await Complaint.findById(complaintId);
   if (!complaint) throw new ApiError(404, 'Complaint not found');
-  const property = await verifyPropertyAccess(complaint.propertyId, requester);
+  await verifyOwnerOrManagerAccess(complaint.ownerId, requester);
   const updateData = {};
 
   if (payload.status !== undefined) updateData.status = payload.status;
   if (payload.resolutionNote !== undefined) updateData.resolutionNote = payload.resolutionNote;
-  if (payload.assignedTo !== undefined) {
-    if (payload.assignedTo === null) {
-      updateData.assignedTo = null;
-    } else {
-      if (!mongoose.isValidObjectId(payload.assignedTo))
-        throw new ApiError(400, 'Invalid assignee ID');
-      const assignee = await User.findById(payload.assignedTo).select(
-        'role organizationId isActive isBlocked',
-      );
-      if (
-        !assignee ||
-        !assignee.isActive ||
-        assignee.isBlocked ||
-        ![ROLES.PG_OWNER, ROLES.PG_MANAGER].includes(assignee.role)
-      ) {
-        throw new ApiError(400, 'Assignee must be an active property owner or manager');
-      }
-      if (
-        assignee.role === ROLES.PG_MANAGER &&
-        String(assignee.organizationId) !== String(property.organizationId)
-      ) {
-        throw new ApiError(400, 'Assignee does not belong to this property organization');
-      }
-      if (assignee.role === ROLES.PG_MANAGER) {
-        await assertManagerAssignedToProperty(property._id, assignee._id);
-      }
-      if (assignee.role === ROLES.PG_OWNER && String(property.ownerId) !== String(assignee._id)) {
-        throw new ApiError(400, 'Assignee does not own this property');
-      }
-      updateData.assignedTo = assignee._id;
-    }
-  }
 
   if (payload.status !== undefined && payload.status !== complaint.status) {
     const allowedTransitions = {

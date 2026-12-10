@@ -2,20 +2,6 @@ import mongoose from 'mongoose';
 
 const managerAssignmentSchema = new mongoose.Schema(
   {
-    organizationId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'Organization',
-      required: true,
-      index: true,
-    },
-
-    propertyId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'Property',
-      required: true,
-      index: true,
-    },
-
     managerId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
@@ -64,7 +50,7 @@ const managerAssignmentSchema = new mongoose.Schema(
 
 managerAssignmentSchema.index(
   {
-    propertyId: 1,
+    assignedBy: 1,
     managerId: 1,
   },
   {
@@ -75,16 +61,13 @@ managerAssignmentSchema.index(
   },
 );
 
-// Manager ki assigned properties find karne ke liye.
 managerAssignmentSchema.index({
-  organizationId: 1,
   managerId: 1,
   status: 1,
 });
 
 managerAssignmentSchema.index({
-  organizationId: 1,
-  propertyId: 1,
+  assignedBy: 1,
   status: 1,
 });
 

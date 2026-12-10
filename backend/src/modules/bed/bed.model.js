@@ -2,16 +2,16 @@ import mongoose from 'mongoose';
 
 const bedSchema = new mongoose.Schema(
   {
-    organizationId: {
+    ownerId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'Organization',
+      ref: 'User',
       required: true,
       index: true,
     },
 
-    propertyId: {
+    pgId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'Property',
+      ref: 'PG',
       required: true,
       index: true,
     },
@@ -32,7 +32,22 @@ const bedSchema = new mongoose.Schema(
     bedType: {
       type: String,
       enum: ['single', 'double', 'bunk'],
-      default: 'single',
+      default: 'double',
+    },
+
+    capacity: {
+      type: Number,
+      required: true,
+      default: 2,
+      min: 1,
+      max: 3,
+    },
+
+    occupiedCount: {
+      type: Number,
+      required: true,
+      default: 0,
+      min: 0,
     },
 
     monthlyRent: {
@@ -56,17 +71,21 @@ const bedSchema = new mongoose.Schema(
   {
     timestamps: true,
     versionKey: false,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
   },
 );
 
-// Same room mein bed number duplicate nahi hoga.
+bedSchema.virtual('availableSlots').get(function () {
+  return Math.max(0, (this.capacity ?? 2) - (this.occupiedCount ?? 0));
+});
+
+bedSchema.virtual('isAvailable').get(function () {
+  return this.status === 'available' && (this.occupiedCount ?? 0) < (this.capacity ?? 2);
+});
+
 bedSchema.index({ roomId: 1, bedNumber: 1 }, { unique: true });
 
-bedSchema.index({
-  organizationId: 1,
-  propertyId: 1,
-  status: 1,
-});
 
 const Bed = mongoose.model('Bed', bedSchema);
 

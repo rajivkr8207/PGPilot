@@ -2,140 +2,194 @@ import mongoose from 'mongoose';
 import Room from './room.model.js';
 import Bed from '../bed/bed.model.js';
 import Tenant from '../tenant/tenant.model.js';
-import Rent from '../rent/rent.model.js';
-import MeterReading from '../meterReading/meterReading.model.js';
-import ElectricityBill from '../electricBill/electricBill.model.js';
-import Complaint from '../Complaint/Complaint.model.js';
-import Property from '../property/property.model.js';
-import User from '../user/user.model.js';
+import { pgmodel as PG } from '../pg/pg.model.js';
+import ManagerAssignment from '../managerAssignment/managerAssignment.model.js';
 import { ROLES } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
-import {
-  assertManagerAssignedToProperty,
-  getAssignedPropertyIds,
-} from '../../utils/propertyAccess.js';
 
 const EDITABLE_ROOM_FIELDS = ['roomNumber', 'floorNumber', 'description', 'status', 'amenities'];
 
 const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const verifyPropertyAccess = async (propertyId, requester) => {
-  if (!mongoose.isValidObjectId(propertyId)) {
-    throw new ApiError(400, 'Invalid property ID');
-  }
+const getAssignedOwnerIds = async (managerId) => {
+  const assignments = await ManagerAssignment.find({
+    managerId,
+    status: 'active',
+  }).select('assignedBy');
+  return assignments.map((a) => a.assignedBy);
+};
 
-  const property = await Property.findById(propertyId);
-  if (!property) {
-    throw new ApiError(404, 'Property not found');
-  }
-
+const verifyRoomAccess = async (room, requester) => {
+  const ownerId = room.ownerId?._id || room.ownerId;
   if (requester?.role === ROLES.SUPER_ADMIN) {
-    return property;
+    return;
   }
-
   if (requester?.role === ROLES.PG_OWNER) {
-    if (String(property.ownerId) !== String(requester._id)) {
-      throw new ApiError(403, 'Access denied: You do not own this property');
+    if (String(ownerId) !== String(requester._id)) {
+      throw new ApiError(403, 'Access denied: You do not own this room');
     }
-    return property;
+    return;
   }
-
   if (requester?.role === ROLES.PG_MANAGER) {
-    const manager = await User.findById(requester._id).select('organizationId');
-    if (
-      !manager?.organizationId ||
-      String(manager.organizationId) !== String(property.organizationId)
-    ) {
-      throw new ApiError(403, 'Access denied: Property is outside your organization');
+    const assigned = await ManagerAssignment.exists({
+      assignedBy: ownerId,
+      managerId: requester._id,
+      status: 'active',
+    });
+    if (!assigned) {
+      throw new ApiError(403, 'Access denied: You are not assigned to this owner');
     }
-    await assertManagerAssignedToProperty(property._id, requester._id);
-    return property;
+    return;
   }
-
   throw new ApiError(403, 'Access denied');
 };
 
 const assertRoomStatusCanBeSet = async (room, status) => {
-  if (
-    status === 'inactive' &&
-    (await Tenant.exists({ roomId: room._id, status: { $ne: 'vacated' } }))
-  ) {
-    throw new ApiError(409, 'Cannot deactivate a room with active tenants');
-  }
-  if (
-    status === 'maintenance' &&
-    (await Tenant.exists({ roomId: room._id, status: { $in: ['active', 'notice_period'] } }))
-  ) {
-    throw new ApiError(409, 'Cannot mark a room for maintenance while tenants are assigned');
+  if (status === 'inactive' || status === 'maintenance') {
+    const hasOccupants = await Bed.exists({ roomId: room._id, occupiedCount: { $gt: 0 } });
+    if (hasOccupants) {
+      throw new ApiError(
+        409,
+        `Cannot mark a room as ${status} while beds have occupants`,
+      );
+    }
   }
 };
 
-export const createRoomService = async (requester, payload) => {
-  const property = await verifyPropertyAccess(payload.propertyId, requester);
+const attachBedSummaryToRooms = async (rooms) => {
+  if (rooms.length === 0) return [];
+  const roomIds = rooms.map((r) => r._id);
+  const [beds, tenants] = await Promise.all([
+    Bed.find({ roomId: { $in: roomIds } }).sort({ bedNumber: 1 }),
+    Tenant.find({
+      roomId: { $in: roomIds },
+      status: { $in: ['active', 'notice_period'] },
+      $or: [{ status: 'notice_period' }, { expectedCheckOutDate: { $ne: null } }],
+    })
+      .select('roomId bedId status expectedCheckOutDate userId')
+      .populate('userId', 'name phone')
+      .sort({ expectedCheckOutDate: 1 }),
+  ]);
 
-  if (property.status !== 'active') {
-    throw new ApiError(403, 'Cannot create room in an inactive property');
+  const bedsByRoom = new Map();
+  for (const bed of beds) {
+    const key = String(bed.roomId);
+    if (!bedsByRoom.has(key)) bedsByRoom.set(key, []);
+    bedsByRoom.get(key).push(bed.toJSON());
+  }
+
+  const vacanciesByRoom = new Map();
+  for (const tenant of tenants) {
+    const key = String(tenant.roomId);
+    if (!vacanciesByRoom.has(key)) vacanciesByRoom.set(key, []);
+    vacanciesByRoom.get(key).push({
+      tenantId: tenant._id,
+      bedId: tenant.bedId,
+      status: tenant.status,
+      expectedCheckOutDate: tenant.expectedCheckOutDate,
+      tenantName: tenant.userId?.name || null,
+    });
+  }
+
+  return rooms.map((room) => {
+    const roomObj = typeof room.toJSON === 'function' ? room.toJSON() : { ...room };
+    const roomBeds = bedsByRoom.get(String(room._id)) || [];
+    const upcomingVacancies = vacanciesByRoom.get(String(room._id)) || [];
+    const datedVacancy = upcomingVacancies.find((v) => v.expectedCheckOutDate);
+
+    let availableBeds = 0;
+    let occupiedBeds = 0;
+    let totalCapacity = 0;
+    let occupiedCount = 0;
+
+    for (const bed of roomBeds) {
+      const cap = bed.capacity ?? 2;
+      const occ = bed.occupiedCount ?? 0;
+      if (bed.status === 'available' || bed.status === 'occupied') {
+        totalCapacity += cap;
+      }
+      occupiedCount += occ;
+      if (bed.status === 'available' && occ < cap) {
+        availableBeds += 1;
+      } else if (bed.status === 'occupied' || occ >= cap) {
+        occupiedBeds += 1;
+      }
+    }
+
+    const availableSlots = Math.max(0, totalCapacity - occupiedCount);
+
+    return {
+      ...roomObj,
+      totalBeds: roomBeds.length,
+      availableBeds,
+      occupiedBeds,
+      totalCapacity,
+      occupiedCount,
+      availableSlots,
+      hasVacancy: roomObj.status === 'active' && availableSlots > 0,
+      nextVacancyDate: datedVacancy ? datedVacancy.expectedCheckOutDate : null,
+      upcomingVacancies,
+      beds: roomBeds,
+    };
+  });
+};
+
+export const createRoomService = async (requester, payload) => {
+  const pg = await PG.findById(payload.pgId);
+  if (!pg) {
+    throw new ApiError(404, 'PG not found');
+  }
+  await verifyRoomAccess({ ownerId: pg.ownerId }, requester);
+  if (!pg.isActive) {
+    throw new ApiError(400, 'Cannot create room in an inactive PG');
   }
 
   const normalizedRoomNumber = payload.roomNumber.trim();
   const existingRoom = await Room.findOne({
-    propertyId: property._id,
+    pgId: pg._id,
     roomNumber: normalizedRoomNumber,
   });
 
   if (existingRoom) {
-    throw new ApiError(409, 'Room number already exists in this property');
+    throw new ApiError(409, 'Room number already exists in this PG');
   }
 
-  const roomData = {
-    organizationId: property.organizationId,
-    propertyId: property._id,
-  };
-
+  const roomData = { ownerId: pg.ownerId, pgId: pg._id };
   for (const field of EDITABLE_ROOM_FIELDS) {
     if (payload?.[field] !== undefined) {
       roomData[field] = payload[field];
     }
   }
 
-  return Room.create(roomData);
+  const room = await Room.create(roomData);
+  const [roomWithSummary] = await attachBedSummaryToRooms([room]);
+  return roomWithSummary;
 };
 
 export const getRoomsService = async (requester, query = {}) => {
   const filter = {};
 
   if (requester?.role === ROLES.PG_OWNER) {
-    if (query.propertyId) {
-      await verifyPropertyAccess(query.propertyId, requester);
-      filter.propertyId = query.propertyId;
-    } else {
-      const ownedProperties = await Property.find({ ownerId: requester._id }).select('_id');
-      filter.propertyId = { $in: ownedProperties.map((p) => p._id) };
-    }
+    filter.ownerId = requester._id;
   } else if (requester?.role === ROLES.PG_MANAGER) {
-    if (query.propertyId) {
-      await verifyPropertyAccess(query.propertyId, requester);
-      filter.propertyId = query.propertyId;
-    } else {
-      const manager = await User.findById(requester._id).select('organizationId');
-      if (!manager?.organizationId) {
-        return {
-          rooms: [],
-          pagination: { total: 0, page: 1, limit: Number(query.limit) || 10, totalPages: 0 },
-        };
-      }
-      filter.organizationId = manager.organizationId;
-      filter.propertyId = { $in: await getAssignedPropertyIds(requester._id) };
+    const ownerIds = await getAssignedOwnerIds(requester._id);
+    if (ownerIds.length === 0) {
+      return {
+        rooms: [],
+        pagination: { total: 0, page: 1, limit: Number(query.limit) || 10, totalPages: 0 },
+      };
     }
+    filter.ownerId = { $in: ownerIds };
   } else if (requester?.role === ROLES.SUPER_ADMIN) {
-    if (query.organizationId) {
-      filter.organizationId = query.organizationId;
-    }
-    if (query.propertyId) {
-      filter.propertyId = query.propertyId;
+    if (query.ownerId) {
+      filter.ownerId = query.ownerId;
     }
   } else {
     throw new ApiError(403, 'Access denied');
+  }
+
+  if (query.pgId) {
+    filter.pgId = query.pgId;
   }
 
   if (query.status) {
@@ -155,10 +209,30 @@ export const getRoomsService = async (requester, query = {}) => {
   const limit = Math.min(100, Math.max(1, Number(query.limit) || 10));
   const skip = (page - 1) * limit;
 
+  if (query.onlyAvailable) {
+    const allRooms = await Room.find(filter)
+      .populate('ownerId', 'name email phone')
+      .populate('pgId', 'name pgCode address.city')
+      .sort({ floorNumber: 1, roomNumber: 1 });
+    const roomsWithSummary = (await attachBedSummaryToRooms(allRooms)).filter(
+      (room) => room.hasVacancy,
+    );
+    const total = roomsWithSummary.length;
+    return {
+      rooms: roomsWithSummary.slice(skip, skip + limit),
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+
   const [rooms, total] = await Promise.all([
     Room.find(filter)
-      .populate('propertyId', 'name city status')
-      .populate('organizationId', 'name status')
+      .populate('ownerId', 'name email phone')
+      .populate('pgId', 'name pgCode address.city')
       .sort({ floorNumber: 1, roomNumber: 1 })
       .skip(skip)
       .limit(limit),
@@ -166,7 +240,7 @@ export const getRoomsService = async (requester, query = {}) => {
   ]);
 
   return {
-    rooms,
+    rooms: await attachBedSummaryToRooms(rooms),
     pagination: {
       total,
       page,
@@ -182,17 +256,17 @@ export const getRoomByIdService = async (roomId, requester) => {
   }
 
   const room = await Room.findById(roomId)
-    .populate('propertyId', 'name city status ownerId organizationId')
-    .populate('organizationId', 'name status');
+    .populate('ownerId', 'name email phone')
+    .populate('pgId', 'name pgCode address.city');
 
   if (!room) {
     throw new ApiError(404, 'Room not found');
   }
 
-  const propertyId = room.propertyId?._id || room.propertyId;
-  await verifyPropertyAccess(propertyId, requester);
+  await verifyRoomAccess(room, requester);
 
-  return room;
+  const [roomWithSummary] = await attachBedSummaryToRooms([room]);
+  return roomWithSummary;
 };
 
 export const updateRoomService = async (roomId, requester, payload) => {
@@ -216,7 +290,7 @@ export const updateRoomService = async (roomId, requester, payload) => {
     throw new ApiError(404, 'Room not found');
   }
 
-  await verifyPropertyAccess(room.propertyId, requester);
+  await verifyRoomAccess(room, requester);
 
   if (updateData.status !== undefined) {
     await assertRoomStatusCanBeSet(room, updateData.status);
@@ -225,16 +299,22 @@ export const updateRoomService = async (roomId, requester, payload) => {
   if (updateData.roomNumber) {
     const duplicate = await Room.findOne({
       _id: { $ne: room._id },
-      propertyId: room.propertyId,
+      pgId: room.pgId,
       roomNumber: updateData.roomNumber.trim(),
     });
 
     if (duplicate) {
-      throw new ApiError(409, 'Room number already exists in this property');
+      throw new ApiError(409, 'Room number already exists in this PG');
     }
   }
 
-  return Room.findByIdAndUpdate(roomId, { $set: updateData }, { new: true, runValidators: true });
+  const updated = await Room.findByIdAndUpdate(
+    roomId,
+    { $set: updateData },
+    { new: true, runValidators: true },
+  );
+  const [roomWithSummary] = await attachBedSummaryToRooms([updated]);
+  return roomWithSummary;
 };
 
 export const updateRoomStatusService = async (roomId, status, requester) => {
@@ -247,11 +327,17 @@ export const updateRoomStatusService = async (roomId, status, requester) => {
     throw new ApiError(404, 'Room not found');
   }
 
-  await verifyPropertyAccess(room.propertyId, requester);
+  await verifyRoomAccess(room, requester);
 
   await assertRoomStatusCanBeSet(room, status);
 
-  return Room.findByIdAndUpdate(roomId, { $set: { status } }, { new: true, runValidators: true });
+  const updated = await Room.findByIdAndUpdate(
+    roomId,
+    { $set: { status } },
+    { new: true, runValidators: true },
+  );
+  const [roomWithSummary] = await attachBedSummaryToRooms([updated]);
+  return roomWithSummary;
 };
 
 export const deleteRoomService = async (roomId, requester) => {
@@ -264,18 +350,10 @@ export const deleteRoomService = async (roomId, requester) => {
     throw new ApiError(404, 'Room not found');
   }
 
-  await verifyPropertyAccess(room.propertyId, requester);
+  await verifyRoomAccess(room, requester);
 
-  const hasDependencies = await Promise.all([
-    Bed.exists({ roomId: room._id }),
-    Tenant.exists({ roomId: room._id }),
-    Rent.exists({ roomId: room._id }),
-    MeterReading.exists({ roomId: room._id }),
-    ElectricityBill.exists({ roomId: room._id }),
-    Complaint.exists({ roomId: room._id }),
-  ]);
-  if (hasDependencies.some(Boolean)) {
-    throw new ApiError(409, 'Cannot delete a room with dependent beds or business records');
+  if (await Bed.exists({ roomId: room._id })) {
+    throw new ApiError(409, 'Cannot delete a room that has beds; delete the beds first');
   }
 
   await Room.findByIdAndDelete(roomId);

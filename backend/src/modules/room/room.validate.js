@@ -3,11 +3,11 @@ import { body, param, query } from 'express-validator';
 const ROOM_STATUSES = ['active', 'inactive', 'maintenance'];
 
 export const createRoomValidator = [
-  body('propertyId')
+  body('pgId')
     .notEmpty()
-    .withMessage('Property ID is required')
+    .withMessage('PG ID is required')
     .isMongoId()
-    .withMessage('Invalid property ID'),
+    .withMessage('Invalid PG ID'),
 
   body('roomNumber')
     .trim()
@@ -96,14 +96,18 @@ export const updateRoomStatusValidator = [
 ];
 
 export const getRoomsQueryValidator = [
-  query('propertyId').optional().isMongoId().withMessage('Invalid property ID'),
-
-  query('organizationId').optional().isMongoId().withMessage('Invalid organization ID'),
+  query('pgId').optional().isMongoId().withMessage('Invalid PG ID'),
 
   query('status')
     .optional()
     .isIn(ROOM_STATUSES)
     .withMessage('Status must be active, inactive, or maintenance'),
+
+  query('onlyAvailable')
+    .optional()
+    .isBoolean()
+    .withMessage('onlyAvailable must be a boolean')
+    .toBoolean(),
 
   query('floorNumber')
     .optional()

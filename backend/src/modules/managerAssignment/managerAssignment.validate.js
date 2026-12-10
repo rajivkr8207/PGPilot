@@ -3,7 +3,6 @@ import { body, param, query } from 'express-validator';
 const STATUSES = ['active', 'inactive'];
 
 export const createManagerAssignmentValidator = [
-  body('propertyId').isMongoId().withMessage('Invalid property ID'),
   body('managerId').isMongoId().withMessage('Invalid manager ID'),
   body('startDate').isISO8601().withMessage('Start date must be valid').toDate(),
   body('endDate')
@@ -39,8 +38,6 @@ export const managerAssignmentIdValidator = [
 ];
 
 export const getManagerAssignmentsQueryValidator = [
-  query('propertyId').optional().isMongoId().withMessage('Invalid property ID'),
-  query('organizationId').optional().isMongoId().withMessage('Invalid organization ID'),
   query('managerId').optional().isMongoId().withMessage('Invalid manager ID'),
   query('status').optional().isIn(STATUSES).withMessage('Invalid assignment status'),
   query('page').optional().isInt({ min: 1 }).withMessage('Page must be positive').toInt(),

@@ -1,7 +1,6 @@
 import { body, param, query } from 'express-validator';
 
 export const createMeterReadingValidator = [
-  body('propertyId').isMongoId().withMessage('Invalid property ID'),
   body('roomId').isMongoId().withMessage('Invalid room ID'),
   body('currentReading')
     .isFloat({ min: 0 })
@@ -34,8 +33,7 @@ export const meterReadingIdValidator = [
 ];
 
 export const getMeterReadingsQueryValidator = [
-  query('propertyId').optional().isMongoId().withMessage('Invalid property ID'),
-  query('organizationId').optional().isMongoId().withMessage('Invalid organization ID'),
+  query('pgId').optional().isMongoId().withMessage('Invalid PG ID'),
   query('roomId').optional().isMongoId().withMessage('Invalid room ID'),
   query('tenantId').optional().isMongoId().withMessage('Invalid tenant ID'),
   query('page').optional().isInt({ min: 1 }).withMessage('Page must be positive').toInt(),

@@ -9,6 +9,7 @@ import {
   createOwnerAccount,
   editProfile,
   getProfile,
+  getUsers,
   login,
   logout,
   refreshToken,
@@ -18,6 +19,7 @@ import {
   createManagerAccountValidation,
   createOwnerAccountValidation,
   changePasswordValidation,
+  getUsersQueryValidation,
   loginValidation,
   updateAccountValidation,
 } from './user.validate.js';
@@ -45,12 +47,20 @@ userRoute.post(
 userRoute.patch(
   '/accounts/:id',
   verifyJWT,
-  authorizeRoles(ROLES.SUPER_ADMIN, ROLES.PG_OWNER, ROLES.PG_MANAGER),
+  authorizeRoles(ROLES.SUPER_ADMIN),
   updateAccountValidation,
   validate,
   updateAccount,
 );
 
+userRoute.get(
+  '/',
+  verifyJWT,
+  authorizeRoles(ROLES.SUPER_ADMIN, ROLES.PG_OWNER),
+  getUsersQueryValidation,
+  validate,
+  getUsers,
+);
 userRoute.get('/profile', verifyJWT, getProfile);
 userRoute.post('/logout', verifyJWT, logout);
 userRoute.patch('/change-password', verifyJWT, changePasswordValidation, validate, changePassword);

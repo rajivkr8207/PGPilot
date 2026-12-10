@@ -5,12 +5,6 @@ const PAYMENT_METHODS = ['cash', 'upi', 'bank_transfer', 'card'];
 const PAYMENT_STATUSES = ['pending', 'success', 'failed', 'refunded'];
 
 export const createPaymentValidator = [
-  body('propertyId')
-    .notEmpty()
-    .withMessage('Property ID is required')
-    .isMongoId()
-    .withMessage('Invalid property ID'),
-
   body('tenantId')
     .notEmpty()
     .withMessage('Tenant ID is required')
@@ -73,12 +67,6 @@ export const createPaymentValidator = [
 ];
 
 export const createRazorpayOrderValidator = [
-  body('propertyId')
-    .notEmpty()
-    .withMessage('Property ID is required')
-    .isMongoId()
-    .withMessage('Invalid property ID'),
-
   body('tenantId')
     .optional({ nullable: true, values: 'falsy' })
     .isMongoId()
@@ -156,9 +144,7 @@ export const updatePaymentStatusValidator = [
 export const paymentIdValidator = [param('id').isMongoId().withMessage('Invalid payment ID')];
 
 export const getPaymentsQueryValidator = [
-  query('propertyId').optional().isMongoId().withMessage('Invalid property ID'),
-
-  query('organizationId').optional().isMongoId().withMessage('Invalid organization ID'),
+  query('pgId').optional().isMongoId().withMessage('Invalid PG ID'),
 
   query('tenantId').optional().isMongoId().withMessage('Invalid tenant ID'),
 

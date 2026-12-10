@@ -29,7 +29,7 @@ export const verifyJWT = asyncHandler(async (req, _res, next) => {
   decoded._id = decoded._id || decoded.id;
   decoded.id = decoded.id || decoded._id;
   const user = await User.findById(decoded._id).select(
-    '_id role isActive isBlocked +sessionVersion',
+    '_id role isActive isBlocked',
   );
   if (!user) throw new ApiError(401, 'Access token account no longer exists');
   if (!user.isActive || user.isBlocked) {

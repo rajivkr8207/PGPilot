@@ -2,16 +2,16 @@ import mongoose from 'mongoose';
 
 const electricityBillSchema = new mongoose.Schema(
   {
-    organizationId: {
+    ownerId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'Organization',
+      ref: 'User',
       required: true,
       index: true,
     },
 
-    propertyId: {
+    pgId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'Property',
+      ref: 'PG',
       required: true,
       index: true,
     },
@@ -98,24 +98,6 @@ const electricityBillSchema = new mongoose.Schema(
     versionKey: false,
   },
 );
-
-electricityBillSchema.index(
-  {
-    tenantId: 1,
-    propertyId: 1,
-    roomId: 1,
-    billingMonth: 1,
-    billingYear: 1,
-  },
-  { unique: true, name: 'tenant_property_room_billing_period_unique' },
-);
-
-electricityBillSchema.index({
-  organizationId: 1,
-  propertyId: 1,
-  status: 1,
-  dueDate: 1,
-});
 
 const ElectricityBill = mongoose.model('ElectricityBill', electricityBillSchema);
 

@@ -2,16 +2,16 @@ import mongoose from 'mongoose';
 
 const rentSchema = new mongoose.Schema(
   {
-    organizationId: {
+    ownerId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'Organization',
+      ref: 'User',
       required: true,
       index: true,
     },
 
-    propertyId: {
+    pgId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'Property',
+      ref: 'PG',
       required: true,
       index: true,
     },
@@ -90,22 +90,6 @@ rentSchema.index(
   },
   { unique: true },
 );
-
-// Organization aur property ke rent records.
-rentSchema.index({
-  organizationId: 1,
-  propertyId: 1,
-  billingYear: 1,
-  billingMonth: 1,
-});
-
-// Pending aur overdue rent find karne ke liye.
-rentSchema.index({
-  organizationId: 1,
-  propertyId: 1,
-  status: 1,
-  dueDate: 1,
-});
 
 const Rent = mongoose.model('Rent', rentSchema);
 
