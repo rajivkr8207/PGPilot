@@ -25,11 +25,6 @@ const managerAssignmentSchema = new mongoose.Schema(
       required: true,
     },
 
-    endDate: {
-      type: Date,
-      default: null,
-    },
-
     status: {
       type: String,
       enum: ['active', 'inactive'],

@@ -5,11 +5,6 @@ const STATUSES = ['active', 'inactive'];
 export const createManagerAssignmentValidator = [
   body('managerId').isMongoId().withMessage('Invalid manager ID'),
   body('startDate').isISO8601().withMessage('Start date must be valid').toDate(),
-  body('endDate')
-    .optional({ nullable: true })
-    .isISO8601()
-    .withMessage('End date must be valid')
-    .toDate(),
   body('notes')
     .optional()
     .trim()
@@ -21,11 +16,6 @@ export const updateManagerAssignmentValidator = [
   param('id').isMongoId().withMessage('Invalid manager assignment ID'),
   body('status').optional().isIn(STATUSES).withMessage('Invalid assignment status'),
   body('startDate').optional().isISO8601().withMessage('Start date must be valid').toDate(),
-  body('endDate')
-    .optional({ nullable: true })
-    .isISO8601()
-    .withMessage('End date must be valid')
-    .toDate(),
   body('notes')
     .optional()
     .trim()

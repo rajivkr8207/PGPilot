@@ -9,10 +9,27 @@ import { restoreSession } from '../features/auth/authThunk.js';
 
 const Login = lazy(() => import('../features/auth/pages/Login.jsx'));
 const Profile = lazy(() => import('../features/auth/pages/Profile.jsx'));
+const AccountRestrictedPage = lazy(
+  () => import('../components/common/AccountRestrictedPage.jsx'),
+);
+
+// Super Admin
 const AdminDashboard = lazy(() => import('../features/superadmin/pages/AdminDashboard.jsx'));
 const Ownermanagement = lazy(() => import('../features/superadmin/pages/Ownermanagement.jsx'));
 const Managermanagement = lazy(() => import('../features/superadmin/pages/Managermanagement.jsx'));
 const Tenantmanagement = lazy(() => import('../features/superadmin/pages/Tenantmanagement.jsx'));
+
+// Owner-only
+const OwnerDashboard = lazy(() => import('../features/owner/pages/OwnerDashboard.jsx'));
+const MyPgsPage = lazy(() => import('../features/owner/pages/MyPgsPage.jsx'));
+const ManagerManagementPage = lazy(() => import('../features/owner/pages/ManagerManagementPage.jsx'));
+
+// Shared Owner + Manager operational pages
+const RoomBedBoard = lazy(() => import('../features/rooms/pages/RoomBedBoard.jsx'));
+const TenantsPage = lazy(() => import('../features/tenants/pages/TenantsPage.jsx'));
+const BillingPage = lazy(() => import('../features/billing/pages/BillingPage.jsx'));
+const ComplaintsPage = lazy(() => import('../features/complaints/pages/ComplaintsPage.jsx'));
+const FoodMenuPage = lazy(() => import('../features/foodMenu/pages/FoodMenuPage.jsx'));
 
 const lazyPage = (Page, label) => (
   <Suspense fallback={<Loader className="min-h-screen" label={label} />}>
@@ -34,8 +51,13 @@ function AppRoutes() {
 
       <Route element={<ProtectedRoute />}>
         <Route path="/profile" element={lazyPage(Profile, 'Loading profile...')} />
+        <Route
+          path="/account-restricted"
+          element={lazyPage(AccountRestrictedPage, 'Loading account status...')}
+        />
       </Route>
 
+      {/* Super Admin Routes */}
       <Route element={<ProtectedRoute allowedRoles={[ROLES.SUPER_ADMIN]} />}>
         <Route
           path="/superadmin/dashboard"
@@ -52,6 +74,46 @@ function AppRoutes() {
         <Route
           path="/superadmin/tenants"
           element={lazyPage(Tenantmanagement, 'Loading tenants...')}
+        />
+      </Route>
+
+      {/* PG Owner Routes */}
+      <Route element={<ProtectedRoute allowedRoles={[ROLES.PG_OWNER]} />}>
+        <Route
+          path="/owner/dashboard"
+          element={lazyPage(OwnerDashboard, 'Loading Owner dashboard...')}
+        />
+        <Route path="/owner/pgs" element={lazyPage(MyPgsPage, 'Loading My PGs...')} />
+        <Route
+          path="/owner/managers"
+          element={lazyPage(ManagerManagementPage, 'Loading Managers...')}
+        />
+        <Route path="/owner/rooms" element={lazyPage(RoomBedBoard, 'Loading Rooms & Beds...')} />
+        <Route path="/owner/tenants" element={lazyPage(TenantsPage, 'Loading Tenants...')} />
+        <Route path="/owner/billing" element={lazyPage(BillingPage, 'Loading Billing...')} />
+        <Route
+          path="/owner/complaints"
+          element={lazyPage(ComplaintsPage, 'Loading Complaints...')}
+        />
+        <Route path="/owner/food-menu" element={lazyPage(FoodMenuPage, 'Loading Food Menu...')} />
+      </Route>
+
+      {/* PG Manager Routes (shares the same modular operational features) */}
+      <Route element={<ProtectedRoute allowedRoles={[ROLES.PG_MANAGER]} />}>
+        <Route
+          path="/manager/dashboard"
+          element={lazyPage(RoomBedBoard, 'Loading Manager dashboard...')}
+        />
+        <Route path="/manager/rooms" element={lazyPage(RoomBedBoard, 'Loading Rooms & Beds...')} />
+        <Route path="/manager/tenants" element={lazyPage(TenantsPage, 'Loading Tenants...')} />
+        <Route path="/manager/billing" element={lazyPage(BillingPage, 'Loading Billing...')} />
+        <Route
+          path="/manager/complaints"
+          element={lazyPage(ComplaintsPage, 'Loading Complaints...')}
+        />
+        <Route
+          path="/manager/food-menu"
+          element={lazyPage(FoodMenuPage, 'Loading Food Menu...')}
         />
       </Route>
 

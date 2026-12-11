@@ -28,24 +28,18 @@ export const createManagerAssignmentService = async (requester, payload) => {
   if (!manager || manager.role !== ROLES.PG_MANAGER || !manager.isActive || manager.isBlocked) {
     throw new ApiError(400, 'An active manager account is required');
   }
-  if (payload.endDate && new Date(payload.endDate) < new Date(payload.startDate)) {
-    throw new ApiError(400, 'End date cannot be before start date');
-  }
-  if (!payload.endDate || new Date(payload.endDate) >= new Date()) {
-    const activeAssignment = await ManagerAssignment.exists({
-      assignedBy: requester._id,
-      managerId: manager._id,
-      status: 'active',
-    });
-    if (activeAssignment) throw new ApiError(409, 'Manager is already assigned');
-  }
+  const activeAssignment = await ManagerAssignment.exists({
+    assignedBy: requester._id,
+    managerId: manager._id,
+    status: 'active',
+  });
+  if (activeAssignment) throw new ApiError(409, 'Manager is already assigned');
 
   return ManagerAssignment.create({
     managerId: manager._id,
     assignedBy: requester._id,
     startDate: payload.startDate,
-    endDate: payload.endDate || null,
-    status: payload.endDate && new Date(payload.endDate) < new Date() ? 'inactive' : 'active',
+    status: 'active',
     notes: payload.notes,
   });
 };
@@ -99,14 +93,6 @@ export const updateManagerAssignmentService = async (assignmentId, requester, pa
 
   const nextStatus = payload.status ?? assignment.status;
   const nextStartDate = payload.startDate ?? assignment.startDate;
-  let nextEndDate = payload.endDate !== undefined ? payload.endDate : assignment.endDate;
-  if (nextStatus === 'inactive' && !nextEndDate) nextEndDate = new Date();
-  if (nextStatus === 'active' && nextEndDate && nextEndDate < new Date()) {
-    throw new ApiError(400, 'An active assignment cannot have an end date in the past');
-  }
-  if (nextEndDate && nextEndDate < nextStartDate) {
-    throw new ApiError(400, 'End date cannot be before start date');
-  }
 
   if (nextStatus === 'active' && assignment.status !== 'active') {
     const duplicate = await ManagerAssignment.exists({
@@ -119,7 +105,6 @@ export const updateManagerAssignmentService = async (assignmentId, requester, pa
   }
   assignment.status = nextStatus;
   assignment.startDate = nextStartDate;
-  assignment.endDate = nextEndDate;
   if (payload.notes !== undefined) assignment.notes = payload.notes;
   await assignment.save();
   return populateAssignment(ManagerAssignment.findById(assignment._id));
