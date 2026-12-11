@@ -1,27 +1,24 @@
-import { createSlice } from "@reduxjs/toolkit";
+import { createSlice } from '@reduxjs/toolkit';
 
 function getInitialTheme() {
   try {
-    const savedTheme = window.localStorage.getItem("pgpilot-theme");
-    if (savedTheme === "light" || savedTheme === "dark") return savedTheme;
-  } catch (error) {
-    console.error("Unable to read the saved theme.", error);
+    const savedTheme = window.localStorage.getItem('novaui-theme');
+    if (savedTheme === 'light' || savedTheme === 'dark') return savedTheme;
+  } catch {
+    // Ignore storage read errors.
   }
-
-  return window.matchMedia?.("(prefers-color-scheme: dark)").matches
-    ? "dark"
-    : "light";
+  return 'dark';
 }
 
 const themeSlice = createSlice({
-  name: "theme",
+  name: 'theme',
   initialState: { mode: getInitialTheme() },
   reducers: {
     setTheme(state, action) {
       state.mode = action.payload;
     },
     toggleTheme(state) {
-      state.mode = state.mode === "light" ? "dark" : "light";
+      state.mode = state.mode === 'light' ? 'dark' : 'light';
     },
   },
 });

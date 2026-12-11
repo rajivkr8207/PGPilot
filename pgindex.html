@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Modern Web UI Design</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+    </style>
+</head>
+
+<body class="bg-slate-950 text-slate-100 antialiased selection:bg-orange-500 selection:text-white">
+
+    <!-- Navbar -->
+    <header class="sticky top-0 z-50 border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-md">
+        <div class="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+            <a href="#" class="flex items-center gap-2 text-xl font-bold tracking-tight">
+                <span
+                    class="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-tr from-orange-500 to-amber-400 text-slate-950 font-extrabold">N</span>
+                <span>Nova<span class="text-orange-500">UI</span></span>
+            </a>
+
+            <nav class="hidden md:flex items-center gap-8 text-sm font-medium text-slate-300">
+                <a href="#features" class="hover:text-white transition">Features</a>
+                <a href="#workflow" class="hover:text-white transition">Workflow</a>
+                <a href="#pricing" class="hover:text-white transition">Pricing</a>
+            </nav>
+
+            <div class="flex items-center gap-3">
+                <a href="#"
+                    class="hidden sm:inline-block text-sm font-medium text-slate-300 hover:text-white px-3 py-2">Log
+                    in</a>
+                <a href="#"
+                    class="rounded-lg bg-orange-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-orange-400 transition shadow-lg shadow-orange-500/20">
+                    Get Started
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <!-- Hero Section -->
+    <section class="relative overflow-hidden pt-20 pb-24">
+        <!-- Background Glow -->
+        <div
+            class="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-96 w-[600px] rounded-full bg-orange-500/15 blur-3xl">
+        </div>
+
+        <div class="mx-auto max-w-4xl px-6 text-center">
+            <div
+                class="mb-6 inline-flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/80 px-4 py-1.5 text-xs font-medium text-orange-400">
+                <span class="h-2 w-2 rounded-full bg-orange-500 animate-pulse"></span>
+                v2.0 Ab Live Hai — Faster & Cleaner
+            </div>
+
+            <h1 class="text-4xl font-extrabold tracking-tight sm:text-6xl leading-tight">
+                Apne Next-Gen Ideas Ko <br />
+                <span
+                    class="bg-gradient-to-r from-orange-400 via-amber-300 to-orange-500 bg-clip-text text-transparent">
+                    Tezi Se Launch Karein
+                </span>
+            </h1>
+
+            <p class="mx-auto mt-6 max-w-2xl text-base sm:text-lg text-slate-400 leading-relaxed">
+                Ek clean, responsive aur modern web interface jo aapke product ko professional look deta hai. Zero
+                bloat, fast performance, aur aasan customization ke saath.
+            </p>
+
+            <div class="mt-9 flex flex-col sm:flex-row items-center justify-center gap-4">
+                <a href="#"
+                    class="w-full sm:w-auto rounded-xl bg-orange-500 px-7 py-3.5 text-sm font-semibold text-slate-950 hover:bg-orange-400 transition shadow-xl shadow-orange-500/20">
+                    Free Trial Shuru Karein
+                </a>
+                <a href="#features"
+                    class="w-full sm:w-auto rounded-xl border border-slate-800 bg-slate-900 px-7 py-3.5 text-sm font-semibold text-slate-200 hover:bg-slate-800 transition">
+                    Live Demo Dekhein
+                </a>
+            </div>
+        </div>
+
+        <!-- Dashboard Mockup Card -->
+        <div class="mx-auto mt-16 max-w-5xl px-6">
+            <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-3 shadow-2xl backdrop-blur">
+                <div class="flex items-center gap-2 border-b border-slate-800 pb-3 px-2">
+                    <span class="h-3 w-3 rounded-full bg-rose-500/80"></span>
+                    <span class="h-3 w-3 rounded-full bg-amber-500/80"></span>
+                    <span class="h-3 w-3 rounded-full bg-emerald-500/80"></span>
+                    <span class="ml-3 text-xs text-slate-500">app.novaui.in/dashboard</span>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 p-4">
+                    <div class="rounded-xl border border-slate-800 bg-slate-950 p-5">
+                        <p class="text-xs text-slate-400">Total Active Users</p>
+                        <p class="mt-2 text-3xl font-bold text-white">24,890</p>
+                        <span class="mt-2 inline-block text-xs font-medium text-emerald-400">+18.4% is mahine</span>
+                    </div>
+                    <div class="rounded-xl border border-slate-800 bg-slate-950 p-5">
+                        <p class="text-xs text-slate-400">API Response Time</p>
+                        <p class="mt-2 text-3xl font-bold text-white">42 ms</p>
+                        <span class="mt-2 inline-block text-xs font-medium text-orange-400">99.98% Uptime</span>
+                    </div>
+                    <div class="rounded-xl border border-slate-800 bg-slate-950 p-5">
+                        <p class="text-xs text-slate-400">Monthly Revenue</p>
+                        <p class="mt-2 text-3xl font-bold text-white">₹4,85,000</p>
+                        <span class="mt-2 inline-block text-xs font-medium text-emerald-400">+24.1% growth</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Features Grid -->
+    <section id="features" class="border-t border-slate-800/80 py-20">
+        <div class="mx-auto max-w-6xl px-6">
+            <div class="text-center max-w-2xl mx-auto">
+                <h2 class="text-3xl font-bold tracking-tight">Kyun Chunein Yeh Design?</h2>
+                <p class="mt-3 text-slate-400">Har component ko user experience aur speed ko dhyan mein rakh kar banaya
+                    gaya hai.</p>
+            </div>
+
+            <div class="mt-12 grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div
+                    class="rounded-2xl border border-slate-800 bg-slate-900/50 p-6 hover:border-orange-500/40 transition">
+                    <div
+                        class="flex h-11 w-11 items-center justify-center rounded-lg bg-orange-500/10 text-orange-400 font-bold text-lg">
+                        ⚡</div>
+                    <h3 class="mt-4 text-lg font-semibold">Lightning Fast</h3>
+                    <p class="mt-2 text-sm text-slate-400 leading-relaxed">Lightweight structure aur clean CSS classes
+                        ke saath instant page load speed.</p>
+                </div>
+
+                <div
+                    class="rounded-2xl border border-slate-800 bg-slate-900/50 p-6 hover:border-orange-500/40 transition">
+                    <div
+                        class="flex h-11 w-11 items-center justify-center rounded-lg bg-orange-500/10 text-orange-400 font-bold text-lg">
+                        📱</div>
+                    <h3 class="mt-4 text-lg font-semibold">100% Responsive</h3>
+                    <p class="mt-2 text-sm text-slate-400 leading-relaxed">Mobile, tablet aur desktop—har screen size
+                        par layout bilkul sharp dikhta hai.</p>
+                </div>
+
+                <div
+                    class="rounded-2xl border border-slate-800 bg-slate-900/50 p-6 hover:border-orange-500/40 transition">
+                    <div
+                        class="flex h-11 w-11 items-center justify-center rounded-lg bg-orange-500/10 text-orange-400 font-bold text-lg">
+                        🎨</div>
+                    <h3 class="mt-4 text-lg font-semibold">Easy Customization</h3>
+                    <p class="mt-2 text-sm text-slate-400 leading-relaxed">Colors, fonts aur sections ko aap apne brand
+                        ke hisaab se turant badal sakte hain.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-800/80 py-8 text-center text-sm text-slate-500">
+        <p>© 2026 NovaUI. Built with Tailwind CSS.</p>
+    </footer>
+
+</body>
+
+</html>
