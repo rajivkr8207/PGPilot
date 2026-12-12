@@ -28,6 +28,7 @@ const initialState = {
     recentComplaints: [],
   },
   pgs: [],
+  pgLimit: 1,
   pgsPagination: defaultPagination,
   managers: [],
   managersPagination: defaultPagination,
@@ -67,6 +68,7 @@ const ownerSlice = createSlice({
       .addCase(fetchMyPgs.fulfilled, (state, action) => {
         state.loading = false;
         state.pgs = action.payload?.pgs || [];
+        state.pgLimit = action.payload?.pgLimit || 1;
         state.pgsPagination = action.payload?.pagination || defaultPagination;
       })
       .addCase(fetchMyPgs.rejected, (state, action) => {
@@ -79,7 +81,10 @@ const ownerSlice = createSlice({
       })
       .addCase(createPg.fulfilled, (state, action) => {
         state.actionLoading = false;
-        if (action.payload) state.pgs = [action.payload, ...state.pgs];
+        if (action.payload) {
+          state.pgs = [action.payload, ...state.pgs];
+          state.pgsPagination.total += 1;
+        }
       })
       .addCase(createPg.rejected, (state, action) => {
         state.actionLoading = false;

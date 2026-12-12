@@ -8,6 +8,7 @@ import Pagination from '../../../components/common/Pagination.jsx';
 import SearchInput from '../../../components/common/SearchInput.jsx';
 import Badge from '../../../components/ui/Badge.jsx';
 import Modal from '../../../components/ui/Modal.jsx';
+import useDebounce from '../../../hooks/useDebounce.js';
 import CreateOwnerModal from '../components/CreateOwnerModal.jsx';
 import SuperAdminLayout from '../components/SuperAdminLayout.jsx';
 import { useSuperAdmin } from '../hooks/useSuperAdmin.js';
@@ -29,16 +30,16 @@ export default function Ownermanagement() {
   } = useSuperAdmin();
 
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebounce(search.trim(), 500);
+  const isSearchPending = search.trim() !== debouncedSearch;
   const [page, setPage] = useState(1);
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedOwner, setSelectedOwner] = useState(null);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      loadOwners({ page, limit: 10, ...(search.trim() ? { search: search.trim() } : {}) });
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [loadOwners, page, search]);
+    if (isSearchPending) return;
+    loadOwners({ page, limit: 10, ...(debouncedSearch ? { search: debouncedSearch } : {}) });
+  }, [loadOwners, page, debouncedSearch, isSearchPending]);
 
   const handleToggleBlock = async (owner) => {
     try {
@@ -61,6 +62,22 @@ export default function Ownermanagement() {
   const handleViewPgs = async (owner) => {
     setSelectedOwner(owner);
     await loadOwnerPgs(owner._id);
+  };
+
+  const handleApproveAnotherPg = async () => {
+    const pgLimit = Number(selectedOwner?.pgLimit) || 1;
+    if (pgLimit >= 100) {
+      toast.error('The maximum approved PG limit is 100');
+      return;
+    }
+
+    try {
+      const updatedOwner = await updateAccountStatus(selectedOwner._id, { pgLimit: pgLimit + 1 });
+      setSelectedOwner(updatedOwner);
+      toast.success(`Approved up to ${updatedOwner.pgLimit} PGs for ${updatedOwner.name}`);
+    } catch (errMessage) {
+      toast.error(typeof errMessage === 'string' ? errMessage : 'Failed to approve another PG');
+    }
   };
 
   const handleClosePgModal = () => {
@@ -202,9 +219,25 @@ export default function Ownermanagement() {
         open={Boolean(selectedOwner)}
         onClose={handleClosePgModal}
         title={`${selectedOwner?.name || 'Owner'} — PG Details`}
-        description="All PGs registered under this owner account"
+        description="Review registered PGs and approve additional PG capacity"
         className="max-w-2xl"
       >
+        {selectedOwner && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-soft/50 p-4">
+            <p className="text-sm text-main">
+              Approved PG limit: <strong>{selectedOwner.pgLimit || 1}</strong>
+            </p>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={actionLoading || (Number(selectedOwner.pgLimit) || 1) >= 100}
+              onClick={handleApproveAnotherPg}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Approve one more PG
+            </Button>
+          </div>
+        )}
         {ownerPgsLoading ? (
           <Loader className="py-10" label="Loading owner PGs..." />
         ) : ownerPgs.length === 0 ? (

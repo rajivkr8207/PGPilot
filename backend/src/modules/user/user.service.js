@@ -74,6 +74,12 @@ export const updateUserByAuthorityService = async (userId, requester, payload) =
   }
   if (payload.isActive !== undefined) updateData.isActive = payload.isActive;
   if (payload.isBlocked !== undefined) updateData.isBlocked = payload.isBlocked;
+  if (payload.pgLimit !== undefined) {
+    if (target.role !== ROLES.PG_OWNER) {
+      throw new ApiError(400, 'PG limit can only be changed for PG owner accounts');
+    }
+    updateData.pgLimit = payload.pgLimit;
+  }
   if (Object.keys(updateData).length === 0) {
     throw new ApiError(400, 'No permitted fields were provided');
   }

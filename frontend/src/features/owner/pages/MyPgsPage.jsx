@@ -12,9 +12,21 @@ import OperationsLayout from '../../shared/components/OperationsLayout.jsx';
 import { useOwner } from '../hooks/useOwner.js';
 
 export default function MyPgsPage() {
-  const { pgs, loading, actionLoading, error, loadMyPgs, addPg, editPg } = useOwner();
+  const {
+    pgs,
+    pgLimit,
+    pgsPagination,
+    loading,
+    actionLoading,
+    error,
+    loadMyPgs,
+    addPg,
+    editPg,
+  } = useOwner();
   const [modalOpen, setModalOpen] = useState(false);
   const [editingPg, setEditingPg] = useState(null);
+  const registeredPgCount = pgsPagination.total;
+  const canCreatePg = registeredPgCount < pgLimit;
 
   const {
     register,
@@ -105,15 +117,18 @@ export default function MyPgsPage() {
   return (
     <OperationsLayout
       title="My PGs"
-      subtitle="Create and manage your PG profiles. PG Code is auto-generated for every PG."
+      subtitle="Manage your PG profiles. Additional PGs require admin approval."
       actions={
-        <Button
-          onClick={openCreate}
-          className="bg-gradient-to-r from-orange-500 to-amber-500 text-white hover:brightness-110"
-        >
-          <Plus className="h-4 w-4" />
-          Add PG
-        </Button>
+        canCreatePg &&
+        !loading && (
+          <Button
+            onClick={openCreate}
+            className="bg-gradient-to-r from-orange-500 to-amber-500 text-white hover:brightness-110"
+          >
+            <Plus className="h-4 w-4" />
+            Add PG
+          </Button>
+        )
       }
     >
       {error && (
@@ -136,9 +151,16 @@ export default function MyPgsPage() {
           </p>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          {pgs.map((pg) => (
-            <Card key={pg._id} className="p-5">
+        <>
+          {!canCreatePg && (
+            <p className="mb-4 rounded-xl border border-border bg-surface px-4 py-3 text-sm text-[var(--text-secondary)]">
+              You have used all {pgLimit} approved PG slot{pgLimit === 1 ? '' : 's'}. Contact the
+              admin to request approval for another PG.
+            </p>
+          )}
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            {pgs.map((pg) => (
+              <Card key={pg._id} className="p-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -198,9 +220,10 @@ export default function MyPgsPage() {
                   ))}
                 </div>
               )}
-            </Card>
-          ))}
-        </div>
+              </Card>
+            ))}
+          </div>
+        </>
       )}
 
       <Modal

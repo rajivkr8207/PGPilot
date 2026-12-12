@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import mongoose from 'mongoose';
 import { pgmodel as PG } from './pg.model.js';
 import ManagerAssignment from '../managerAssignment/managerAssignment.model.js';
+import User from '../user/user.model.js';
 import { ROLES } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
 
@@ -75,6 +76,20 @@ export const createPgService = async (requester, payload) => {
   const ownerId =
     requester.role === ROLES.PG_OWNER ? requester._id : payload.ownerId || requester._id;
 
+  if (requester.role === ROLES.PG_OWNER) {
+    const [owner, pgCount] = await Promise.all([
+      User.findById(ownerId).select('pgLimit'),
+      PG.countDocuments({ ownerId }),
+    ]);
+    const pgLimit = owner?.pgLimit ?? 1;
+    if (pgCount >= pgLimit) {
+      throw new ApiError(
+        403,
+        `You have reached your approved limit of ${pgLimit} PG${pgLimit === 1 ? '' : 's'}. Contact the admin to request approval for another PG.`,
+      );
+    }
+  }
+
   const pgData = {
     ownerId,
     pgCode: await generateUniquePgCode(),
@@ -93,9 +108,12 @@ export const createPgService = async (requester, payload) => {
 
 export const getPgsService = async (requester, query = {}) => {
   const filter = {};
+  let pgLimit;
 
   if (requester?.role === ROLES.PG_OWNER) {
     filter.ownerId = requester._id;
+    const owner = await User.findById(requester._id).select('pgLimit');
+    pgLimit = owner?.pgLimit ?? 1;
   } else if (requester?.role === ROLES.PG_MANAGER) {
     const ownerIds = await getAssignedOwnerIds(requester._id);
     if (ownerIds.length === 0) {
@@ -139,6 +157,7 @@ export const getPgsService = async (requester, query = {}) => {
 
   return {
     pgs,
+    ...(pgLimit === undefined ? {} : { pgLimit }),
     pagination: {
       total,
       page,

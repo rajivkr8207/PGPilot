@@ -44,12 +44,14 @@ export const updateAccountValidation = [
     .matches(/^[a-zA-Z0-9._-]+$/),
   body('isActive').optional().isBoolean().toBoolean(),
   body('isBlocked').optional().isBoolean().toBoolean(),
+  body('pgLimit').optional().isInt({ min: 1, max: 100 }).toInt(),
   body().custom((value) => {
     if (
       value?.name === undefined &&
       value?.username === undefined &&
       value?.isActive === undefined &&
-      value?.isBlocked === undefined
+      value?.isBlocked === undefined &&
+      value?.pgLimit === undefined
     ) {
       throw new Error('Provide at least one account field to update');
     }

@@ -1,5 +1,15 @@
 import { createSlice } from '@reduxjs/toolkit';
-import { checkInTenant, fetchTenantsList, transferTenant, updateTenantStatus } from './tenantsThunk.js';
+import { loginUser, logoutUser } from '../auth/authThunk.js';
+import {
+  checkInTenant,
+  createTenantComplaint,
+  createTenantPaymentOrder,
+  fetchTenantPortal,
+  fetchTenantsList,
+  transferTenant,
+  updateTenantStatus,
+  verifyTenantPayment,
+} from './tenantsThunk.js';
 
 const initialState = {
   tenants: [],
@@ -9,6 +19,16 @@ const initialState = {
   loading: false,
   actionLoading: false,
   error: null,
+  myProfile: null,
+  rents: [],
+  bills: [],
+  payments: [],
+  portalComplaints: [],
+  menus: [],
+  portalLoading: false,
+  portalActionLoading: false,
+  portalError: null,
+  portalLoadedAt: null,
 };
 
 const tenantsSlice = createSlice({
@@ -32,6 +52,66 @@ const tenantsSlice = createSlice({
         state.loading = false;
         state.error = action.payload;
       })
+
+      .addCase(fetchTenantPortal.pending, (state) => {
+        state.portalLoading = true;
+        state.portalError = null;
+      })
+      .addCase(fetchTenantPortal.fulfilled, (state, action) => {
+        state.portalLoading = false;
+        state.myProfile = action.payload.profile;
+        state.rents = action.payload.rents;
+        state.bills = action.payload.bills;
+        state.payments = action.payload.payments;
+        state.portalComplaints = action.payload.complaints;
+        state.menus = action.payload.menus;
+        state.portalLoadedAt = action.payload.loadedAt;
+      })
+      .addCase(fetchTenantPortal.rejected, (state, action) => {
+        state.portalLoading = false;
+        state.portalError = action.payload || action.error.message;
+      })
+
+      .addCase(createTenantComplaint.pending, (state) => {
+        state.portalActionLoading = true;
+        state.portalError = null;
+      })
+      .addCase(createTenantComplaint.fulfilled, (state, action) => {
+        state.portalActionLoading = false;
+        if (action.payload?._id) {
+          state.portalComplaints = [action.payload, ...state.portalComplaints];
+        }
+      })
+      .addCase(createTenantComplaint.rejected, (state, action) => {
+        state.portalActionLoading = false;
+        state.portalError = action.payload;
+      })
+
+      .addCase(createTenantPaymentOrder.pending, (state) => {
+        state.portalActionLoading = true;
+        state.portalError = null;
+      })
+      .addCase(createTenantPaymentOrder.fulfilled, (state) => {
+        state.portalActionLoading = false;
+      })
+      .addCase(createTenantPaymentOrder.rejected, (state, action) => {
+        state.portalActionLoading = false;
+        state.portalError = action.payload;
+      })
+      .addCase(verifyTenantPayment.pending, (state) => {
+        state.portalActionLoading = true;
+        state.portalError = null;
+      })
+      .addCase(verifyTenantPayment.fulfilled, (state) => {
+        state.portalActionLoading = false;
+      })
+      .addCase(verifyTenantPayment.rejected, (state, action) => {
+        state.portalActionLoading = false;
+        state.portalError = action.payload;
+      })
+
+      .addCase(loginUser.fulfilled, () => initialState)
+      .addCase(logoutUser.fulfilled, () => initialState)
 
       .addCase(checkInTenant.pending, (state) => {
         state.actionLoading = true;

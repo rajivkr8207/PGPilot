@@ -6,6 +6,7 @@ import DataTable from '../../../components/common/DataTable.jsx';
 import Pagination from '../../../components/common/Pagination.jsx';
 import SearchInput from '../../../components/common/SearchInput.jsx';
 import Badge from '../../../components/ui/Badge.jsx';
+import useDebounce from '../../../hooks/useDebounce.js';
 import SuperAdminLayout from '../components/SuperAdminLayout.jsx';
 import { useSuperAdmin } from '../hooks/useSuperAdmin.js';
 
@@ -22,14 +23,14 @@ export default function Managermanagement() {
   } = useSuperAdmin();
 
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebounce(search.trim(), 500);
+  const isSearchPending = search.trim() !== debouncedSearch;
   const [page, setPage] = useState(1);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      loadManagers({ page, limit: 10, ...(search.trim() ? { search: search.trim() } : {}) });
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [loadManagers, page, search]);
+    if (isSearchPending) return;
+    loadManagers({ page, limit: 10, ...(debouncedSearch ? { search: debouncedSearch } : {}) });
+  }, [loadManagers, page, debouncedSearch, isSearchPending]);
 
   const assignmentsByManager = useMemo(() => {
     const map = new Map();

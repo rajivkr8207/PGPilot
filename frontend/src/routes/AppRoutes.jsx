@@ -31,6 +31,17 @@ const BillingPage = lazy(() => import('../features/billing/pages/BillingPage.jsx
 const ComplaintsPage = lazy(() => import('../features/complaints/pages/ComplaintsPage.jsx'));
 const FoodMenuPage = lazy(() => import('../features/foodMenu/pages/FoodMenuPage.jsx'));
 
+// Tenant portal
+const TenantDashboard = lazy(() => import('../features/tenants/pages/TenantDashboard.jsx'));
+const TenantStayPage = lazy(() => import('../features/tenants/pages/TenantStayPage.jsx'));
+const TenantBillingPage = lazy(() => import('../features/tenants/pages/TenantBillingPage.jsx'));
+const TenantComplaintsPage = lazy(
+  () => import('../features/tenants/pages/TenantComplaintsPage.jsx'),
+);
+const TenantFoodMenuPage = lazy(
+  () => import('../features/tenants/pages/TenantFoodMenuPage.jsx'),
+);
+
 const lazyPage = (Page, label) => (
   <Suspense fallback={<Loader className="min-h-screen" label={label} />}>
     <Page />
@@ -114,6 +125,27 @@ function AppRoutes() {
         <Route
           path="/manager/food-menu"
           element={lazyPage(FoodMenuPage, 'Loading Food Menu...')}
+        />
+      </Route>
+
+      {/* Tenant Portal Routes */}
+      <Route element={<ProtectedRoute allowedRoles={[ROLES.TENANT]} />}>
+        <Route
+          path="/tenant/dashboard"
+          element={lazyPage(TenantDashboard, 'Loading tenant dashboard...')}
+        />
+        <Route path="/tenant/stay" element={lazyPage(TenantStayPage, 'Loading stay details...')} />
+        <Route
+          path="/tenant/billing"
+          element={lazyPage(TenantBillingPage, 'Loading rent and payments...')}
+        />
+        <Route
+          path="/tenant/complaints"
+          element={lazyPage(TenantComplaintsPage, 'Loading requests...')}
+        />
+        <Route
+          path="/tenant/food-menu"
+          element={lazyPage(TenantFoodMenuPage, 'Loading food menu...')}
         />
       </Route>
 

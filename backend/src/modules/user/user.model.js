@@ -62,6 +62,13 @@ const userSchema = new mongoose.Schema(
       index: true,
     },
 
+    pgLimit: {
+      type: Number,
+      min: 1,
+      max: 100,
+      default: 1,
+    },
+
     avatar: {
       type: String,
       default: null,
