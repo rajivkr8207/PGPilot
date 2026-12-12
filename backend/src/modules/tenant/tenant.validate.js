@@ -35,36 +35,37 @@ export const createTenantValidator = [
   body('roomId').isMongoId().withMessage('Invalid room ID'),
   body('bedId').isMongoId().withMessage('Invalid bed ID'),
   body('tenantCode')
-    .optional()
+    .optional({ values: 'falsy' })
     .trim()
     .isLength({ max: 30 })
     .withMessage('Tenant code cannot exceed 30 characters'),
   body('fatherName')
-    .optional()
+    .optional({ values: 'falsy' })
     .trim()
     .isLength({ max: 100 })
     .withMessage('Father name cannot exceed 100 characters'),
   body('emergencyContact').optional().isObject().withMessage('Emergency contact must be an object'),
-  body('emergencyContact.name').optional().trim().isLength({ max: 100 }),
+  body('emergencyContact.name').optional({ values: 'falsy' }).trim().isLength({ max: 100 }),
   body('emergencyContact.phone')
-    .optional()
+    .optional({ values: 'falsy' })
+    .trim()
     .matches(/^[6-9]\d{9}$/)
     .withMessage('Emergency phone must be a valid Indian mobile number'),
-  body('emergencyContact.relation').optional().trim().isLength({ max: 50 }),
-  body('permanentAddress').optional().trim().isLength({ max: 500 }),
-  body('occupation').optional().trim().isLength({ max: 100 }),
+  body('emergencyContact.relation').optional({ values: 'falsy' }).trim().isLength({ max: 50 }),
+  body('permanentAddress').optional({ values: 'falsy' }).trim().isLength({ max: 500 }),
+  body('occupation').optional({ values: 'falsy' }).trim().isLength({ max: 100 }),
   body('checkInDate').isISO8601().withMessage('Check-in date must be valid').toDate(),
   body('expectedCheckOutDate')
-    .optional({ nullable: true })
+    .optional({ nullable: true, values: 'falsy' })
     .isISO8601()
     .withMessage('Expected check-out date must be valid')
     .toDate(),
   body('monthlyRent')
-    .optional()
+    .optional({ values: 'falsy' })
     .isFloat({ min: 1 })
     .withMessage('Monthly rent must be at least 1')
     .toFloat(),
-  body('notes').optional().trim().isLength({ max: 500 }),
+  body('notes').optional({ values: 'falsy' }).trim().isLength({ max: 500 }),
 ];
 
 export const updateTenantValidator = [

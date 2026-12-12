@@ -32,10 +32,16 @@ export default function TenantsPage() {
       roomId: '',
       bedId: '',
       checkInDate: new Date().toISOString().split('T')[0],
+      expectedCheckOutDate: '',
       monthlyRent: '',
+      tenantCode: '',
       fatherName: '',
       occupation: '',
       permanentAddress: '',
+      emergencyName: '',
+      emergencyPhone: '',
+      emergencyRelation: '',
+      notes: '',
     },
   });
 
@@ -54,6 +60,15 @@ export default function TenantsPage() {
   }, [loadTenants, page, pgId, status]);
 
   const onCheckIn = async (values) => {
+    const emergencyContact =
+      values.emergencyName?.trim() || values.emergencyPhone?.trim() || values.emergencyRelation?.trim()
+        ? {
+            ...(values.emergencyName?.trim() ? { name: values.emergencyName.trim() } : {}),
+            ...(values.emergencyPhone?.trim() ? { phone: values.emergencyPhone.trim() } : {}),
+            ...(values.emergencyRelation?.trim() ? { relation: values.emergencyRelation.trim() } : {}),
+          }
+        : undefined;
+
     try {
       await addTenant({
         user: {
@@ -66,15 +81,20 @@ export default function TenantsPage() {
         roomId: values.roomId,
         bedId: values.bedId,
         checkInDate: values.checkInDate,
+        ...(values.expectedCheckOutDate ? { expectedCheckOutDate: values.expectedCheckOutDate } : {}),
         ...(values.monthlyRent ? { monthlyRent: Number(values.monthlyRent) } : {}),
+        ...(values.tenantCode?.trim() ? { tenantCode: values.tenantCode.trim() } : {}),
         ...(values.fatherName?.trim() ? { fatherName: values.fatherName.trim() } : {}),
         ...(values.occupation?.trim() ? { occupation: values.occupation.trim() } : {}),
         ...(values.permanentAddress?.trim()
           ? { permanentAddress: values.permanentAddress.trim() }
           : {}),
+        ...(emergencyContact ? { emergencyContact } : {}),
+        ...(values.notes?.trim() ? { notes: values.notes.trim() } : {}),
       });
       toast.success('Tenant checked in successfully');
       setCheckInOpen(false);
+      setSelectedRoomId('');
       reset();
       loadTenants({ page, limit: 10, ...(pgId ? { pgId } : {}), ...(status ? { status } : {}) });
     } catch (errMsg) {
@@ -122,7 +142,14 @@ export default function TenantsPage() {
     {
       key: 'rent',
       header: 'Monthly Rent',
-      render: (row) => <span className="font-semibold text-main">₹{row.monthlyRent}</span>,
+      render: (row) => (
+        <div>
+          <span className="font-semibold text-main">₹{row.monthlyRent}</span>
+          {row.assignBy?.name && (
+            <p className="text-[11px] text-[var(--text-secondary)]">By {row.assignBy.name}</p>
+          )}
+        </div>
+      ),
     },
     {
       key: 'status',
@@ -338,10 +365,47 @@ export default function TenantsPage() {
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <InputField
+              label="Expected Check-Out (optional)"
+              name="expectedCheckOutDate"
+              type="date"
+              {...register('expectedCheckOutDate')}
+            />
+            <InputField
+              label="Tenant Code (auto if blank)"
+              name="tenantCode"
+              placeholder="e.g. TNT-101"
+              {...register('tenantCode')}
+            />
             <InputField label="Father's Name" name="fatherName" {...register('fatherName')} />
             <InputField label="Occupation" name="occupation" {...register('occupation')} />
           </div>
           <InputField label="Permanent Address" name="permanentAddress" {...register('permanentAddress')} />
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <InputField
+              label="Emergency Contact Name"
+              name="emergencyName"
+              {...register('emergencyName')}
+            />
+            <InputField
+              label="Emergency Phone"
+              name="emergencyPhone"
+              placeholder="9876543210"
+              error={errors.emergencyPhone?.message}
+              {...register('emergencyPhone', {
+                pattern: { value: /^([6-9]\d{9})?$/, message: 'Valid 10-digit mobile required' },
+              })}
+            />
+            <InputField
+              label="Relation"
+              name="emergencyRelation"
+              placeholder="Father / Mother"
+              {...register('emergencyRelation')}
+            />
+          </div>
+
+          <InputField label="Notes (optional)" name="notes" {...register('notes')} />
 
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="secondary" onClick={() => setCheckInOpen(false)}>

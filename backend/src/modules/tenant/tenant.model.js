@@ -23,7 +23,7 @@ const assignmentHistorySchema = new mongoose.Schema(
     },
     checkOutDate: {
       type: Date,
-      required: true,
+      default: null,
     },
     monthlyRent: {
       type: Number,
@@ -41,6 +41,12 @@ const tenantSchema = new mongoose.Schema(
       ref: 'User',
       required: true,
       index: true,
+    },
+
+    assignBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
     },
 
     pgId: {

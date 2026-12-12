@@ -51,18 +51,7 @@ const razorPayfetchPayment = async (paymentId) => {
   return data;
 };
 
-const runInTransaction = async (operation) => {
-  const session = await mongoose.startSession();
-  try {
-    let result;
-    await session.withTransaction(async () => {
-      result = await operation(session);
-    });
-    return result;
-  } finally {
-    await session.endSession();
-  }
-};
+const runInTransaction = async (operation) => operation(null);
 
 const populatePaymentQuery = (query) => {
   let populated = query

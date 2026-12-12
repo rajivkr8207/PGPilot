@@ -282,70 +282,56 @@ export const recordRentPaymentService = async (
   if (!['cash', 'upi', 'bank_transfer', 'card'].includes(paymentMethod)) {
     throw new ApiError(400, 'Rent payments recorded here must use an offline payment method');
   }
-  const session = await mongoose.startSession();
   try {
-    let updatedRent;
-    await session.withTransaction(async () => {
-      const currentRent = await Rent.findById(rentId).session(session);
-      if (!currentRent) throw new ApiError(404, 'Rent record not found');
-      if (currentRent.status === 'cancelled') {
-        throw new ApiError(400, 'Cannot record payment for a cancelled rent record');
-      }
-      if (currentRent.status === 'paid') {
-        throw new ApiError(400, 'Rent is already fully paid');
-      }
-      if (transactionId) {
-        const duplicate = await Payment.findOne({ transactionId: transactionId.trim() }).session(
-          session,
-        );
-        if (duplicate) throw new ApiError(409, 'A payment with this transaction ID already exists');
-      }
+    const currentRent = await Rent.findById(rentId);
+    if (!currentRent) throw new ApiError(404, 'Rent record not found');
+    if (currentRent.status === 'cancelled') {
+      throw new ApiError(400, 'Cannot record payment for a cancelled rent record');
+    }
+    if (currentRent.status === 'paid') {
+      throw new ApiError(400, 'Rent is already fully paid');
+    }
+    if (transactionId) {
+      const duplicate = await Payment.findOne({ transactionId: transactionId.trim() });
+      if (duplicate) throw new ApiError(409, 'A payment with this transaction ID already exists');
+    }
 
-      const paymentAmount = Number(Number(amount).toFixed(2));
-      if (paymentAmount < 1) {
-        throw new ApiError(400, 'Rent payment amount must be at least 1');
-      }
-      const newPaidAmount = currentRent.paidAmount + paymentAmount;
-      if (newPaidAmount > currentRent.rentAmount) {
-        throw new ApiError(400, 'Payment amount exceeds remaining rent balance');
-      }
-      const isFullyPaid = newPaidAmount >= currentRent.rentAmount;
-      const paymentDate = paidAt || new Date();
-      currentRent.paidAmount = newPaidAmount;
-      currentRent.status = isFullyPaid ? 'paid' : 'partially_paid';
-      currentRent.paidAt = isFullyPaid ? paymentDate : currentRent.paidAt;
-      if (notes !== undefined) currentRent.notes = notes;
-      await currentRent.save({ session });
+    const paymentAmount = Number(Number(amount).toFixed(2));
+    if (paymentAmount < 1) {
+      throw new ApiError(400, 'Rent payment amount must be at least 1');
+    }
+    const newPaidAmount = currentRent.paidAmount + paymentAmount;
+    if (newPaidAmount > currentRent.rentAmount) {
+      throw new ApiError(400, 'Payment amount exceeds remaining rent balance');
+    }
+    const isFullyPaid = newPaidAmount >= currentRent.rentAmount;
+    const paymentDate = paidAt || new Date();
+    currentRent.paidAmount = newPaidAmount;
+    currentRent.status = isFullyPaid ? 'paid' : 'partially_paid';
+    currentRent.paidAt = isFullyPaid ? paymentDate : currentRent.paidAt;
+    if (notes !== undefined) currentRent.notes = notes;
+    await currentRent.save();
 
-      await Payment.create(
-        [
-          {
-            ownerId: currentRent.ownerId,
-            pgId: currentRent.pgId,
-            tenantId: currentRent.tenantId,
-            rentId: currentRent._id,
-            amount: paymentAmount,
-            paymentType: 'rent',
-            paymentMethod,
-            transactionId: transactionId?.trim() || null,
-            paymentDate,
-            status: 'success',
-            receivedBy: requester._id,
-            notes,
-          },
-        ],
-        { session },
-      );
-      updatedRent = currentRent;
+    await Payment.create({
+      ownerId: currentRent.ownerId,
+      pgId: currentRent.pgId,
+      tenantId: currentRent.tenantId,
+      rentId: currentRent._id,
+      amount: paymentAmount,
+      paymentType: 'rent',
+      paymentMethod,
+      transactionId: transactionId?.trim() || null,
+      paymentDate,
+      status: 'success',
+      receivedBy: requester._id || requester.id,
+      notes,
     });
-    return updatedRent;
+    return currentRent;
   } catch (error) {
     if (error?.code === 11000) {
       throw new ApiError(409, 'A payment with this transaction ID already exists');
     }
     throw error;
-  } finally {
-    await session.endSession();
   }
 };
 

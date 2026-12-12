@@ -10,6 +10,7 @@ import {
 } from './tenant.service.js';
 
 export const createTenant = asyncHandler(async (req, res) => {
+  console.log(req.body);
   const tenant = await createTenantService(req.user, req.body);
   return res.status(201).json(new ApiResponse(201, tenant, 'Tenant checked in successfully'));
 });
