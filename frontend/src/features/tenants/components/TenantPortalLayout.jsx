@@ -136,7 +136,7 @@ export default function TenantPortalLayout({ title, subtitle, children }) {
         {portalError && (
           <div
             role="alert"
-            className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600 dark:text-red-400"
+            className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger"
           >
             <span>{portalError}</span>
             {!myProfile && (

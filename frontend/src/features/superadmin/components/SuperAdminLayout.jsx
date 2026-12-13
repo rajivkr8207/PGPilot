@@ -26,13 +26,13 @@ export default function SuperAdminLayout({ title, subtitle, actions, children })
   const { isDark, toggleTheme } = useTheme();
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 transition-colors duration-200 dark:bg-slate-950 dark:text-slate-50">
-      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/85 backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/85">
+    <div className="min-h-screen bg-page text-main transition-colors duration-200">
+      <header className="sticky top-0 z-40 border-b border-border bg-surface/85 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-6">
             <Link
               to="/superadmin/dashboard"
-              className="flex items-center gap-2.5 text-slate-900 dark:text-white"
+              className="flex items-center gap-2.5 text-main"
             >
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-orange-500 to-amber-400 text-white shadow-sm shadow-orange-500/30">
                 <Building2 className="h-4 w-4" />
@@ -54,7 +54,7 @@ export default function SuperAdminLayout({ title, subtitle, actions, children })
                       `inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                         isActive
                           ? 'bg-orange-500/10 text-orange-600 dark:text-amber-400'
-                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-900 dark:hover:text-white'
+                          : 'text-secondary hover:bg-surface-hover hover:text-main'
                       }`
                     }
                   >
@@ -71,14 +71,14 @@ export default function SuperAdminLayout({ title, subtitle, actions, children })
               type="button"
               onClick={toggleTheme}
               aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-700 transition-colors hover:border-orange-500/40 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface-hover text-main transition-colors hover:border-primary/40"
             >
               {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
 
             <Link
               to="/profile"
-              className="hidden items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-orange-500/40 sm:inline-flex dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
+              className="hidden items-center gap-2 rounded-lg border border-border bg-page px-3 py-1.5 text-xs font-medium text-main hover:border-primary/40 sm:inline-flex"
             >
               <ShieldCheck className="h-3.5 w-3.5 text-orange-500 dark:text-amber-400" />
               <span>{user?.name || 'Admin'}</span>
@@ -93,7 +93,7 @@ export default function SuperAdminLayout({ title, subtitle, actions, children })
 
         {/* Mobile Nav Strip */}
         <nav
-          className="flex items-center gap-1 overflow-x-auto border-t border-slate-200 px-4 py-2 md:hidden dark:border-slate-800"
+          className="flex items-center gap-1 overflow-x-auto border-t border-border px-4 py-2 md:hidden"
           aria-label="Mobile Super Admin navigation"
         >
           {NAV_ITEMS.map((item) => {
@@ -106,7 +106,7 @@ export default function SuperAdminLayout({ title, subtitle, actions, children })
                   `inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
                     isActive
                       ? 'bg-orange-500/10 text-orange-600 dark:text-amber-400'
-                      : 'text-slate-600 dark:text-slate-400'
+                      : 'text-secondary'
                   }`
                 }
               >
@@ -121,11 +121,11 @@ export default function SuperAdminLayout({ title, subtitle, actions, children })
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+            <h1 className="text-2xl font-bold tracking-tight text-main">
               {title}
             </h1>
             {subtitle && (
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>
+              <p className="mt-1 text-sm text-muted">{subtitle}</p>
             )}
           </div>
           {actions && <div className="flex items-center gap-2.5">{actions}</div>}

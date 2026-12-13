@@ -84,7 +84,9 @@ export default function TenantBillingPage() {
           email: myProfile.userId?.email || '',
           contact: myProfile.userId?.phone || '',
         },
-        theme: { color: '#f97316' },
+        theme: {
+          color: getComputedStyle(document.documentElement).getPropertyValue('--primary').trim(),
+        },
         handler: async (response) => {
           try {
             await verifyPayment(response);

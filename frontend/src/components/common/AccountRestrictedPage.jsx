@@ -22,9 +22,9 @@ export default function AccountRestrictedPage() {
     : 'Your account is currently deactivated. You can only view your profile or log out until an administrator reactivates your account.';
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12 text-slate-900 transition-colors duration-200 dark:bg-slate-950 dark:text-slate-50">
+    <div className="relative flex min-h-screen items-center justify-center bg-page px-4 py-12 text-main transition-colors duration-200">
       <Card className="w-full max-w-md p-6 text-center sm:p-8">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-red-500/10 text-red-600 dark:text-red-400">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-danger-soft text-danger">
           <ShieldAlert className="h-7 w-7" />
         </div>
 

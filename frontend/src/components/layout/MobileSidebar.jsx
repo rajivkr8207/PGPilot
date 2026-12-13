@@ -7,7 +7,7 @@ function MobileSidebar({ open, onClose, children, label = "Navigation" }) {
     <div className="fixed inset-0 z-40 md:hidden">
       <button
         type="button"
-        className="absolute inset-0 bg-slate-950/50"
+        className="absolute inset-0 bg-black/50"
         onClick={onClose}
         aria-label="Close navigation"
       />

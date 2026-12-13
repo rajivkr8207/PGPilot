@@ -116,7 +116,7 @@ export default function TenantComplaintsPage() {
                 })}
               />
               {errors.description && (
-                <p className="text-xs text-red-600 dark:text-red-400">{errors.description.message}</p>
+                <p className="text-xs text-danger">{errors.description.message}</p>
               )}
             </div>
             <Button
@@ -170,8 +170,8 @@ export default function TenantComplaintsPage() {
                     {complaint.description}
                   </p>
                   {complaint.resolutionNote && (
-                    <div className="mt-3 rounded-lg bg-emerald-500/10 px-3 py-2.5">
-                      <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                    <div className="mt-3 rounded-lg bg-success-soft px-3 py-2.5">
+                      <p className="text-xs font-semibold text-success">
                         Update from the PG team
                       </p>
                       <p className="mt-1 text-sm text-[var(--text-secondary)]">

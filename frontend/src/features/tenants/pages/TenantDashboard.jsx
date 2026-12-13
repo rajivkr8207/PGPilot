@@ -51,14 +51,13 @@ export default function TenantDashboard() {
       subtitle="Your stay, payments, requests, and everyday essentials in one place."
     >
       <div className="space-y-6">
-        <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-950 via-slate-900 to-orange-950 px-6 py-7 text-white shadow-soft sm:px-8">
-          <div className="pointer-events-none absolute -right-10 -top-20 h-64 w-64 rounded-full bg-orange-500/20 blur-3xl" />
+        <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary to-accent px-6 py-7 text-white shadow-soft sm:px-8">
           <div className="relative flex flex-wrap items-end justify-between gap-5">
             <div>
-              <p className="text-sm font-medium text-orange-200">Your home</p>
+              <p className="text-sm font-medium text-white/80">Your home</p>
               <h2 className="mt-1 text-2xl font-bold sm:text-3xl">{profile.pgId?.name || 'Your PG'}</h2>
-              <p className="mt-2 text-sm text-slate-300">
-                Room {roomNumber} <span className="mx-1 text-slate-500">/</span> Bed {bedNumber}
+              <p className="mt-2 text-sm text-white/80">
+                Room {roomNumber} <span className="mx-1 text-white/60">/</span> Bed {bedNumber}
                 {profile.pgId?.address?.city ? ` · ${profile.pgId.address.city}` : ''}
               </p>
             </div>
@@ -69,9 +68,9 @@ export default function TenantDashboard() {
               View stay details <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
-          <div className="relative mt-6 flex flex-wrap gap-x-6 gap-y-2 border-t border-white/10 pt-4 text-xs text-slate-300">
+          <div className="relative mt-6 flex flex-wrap gap-x-6 gap-y-2 border-t border-white/10 pt-4 text-xs text-white/80">
             <span className="inline-flex items-center gap-1.5">
-              <CalendarDays className="h-3.5 w-3.5 text-orange-300" />
+              <CalendarDays className="h-3.5 w-3.5 text-white/90" />
               Staying since {formatDate(profile.checkInDate)}
             </span>
             {profile.expectedCheckOutDate && (

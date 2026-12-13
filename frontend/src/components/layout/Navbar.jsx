@@ -38,7 +38,7 @@ function Navbar({
               key={link.to}
               to={link.to}
               className={({ isActive }) =>
-                `rounded-lg px-3 py-2 text-sm font-medium ${isActive ? "bg-blue-50 text-primary dark:bg-blue-950/40" : "text-[var(--text-secondary)] hover:bg-surface-soft hover:text-main"}`
+                `rounded-lg px-3 py-2 text-sm font-medium ${isActive ? "bg-primary/10 text-primary" : "text-secondary hover:bg-surface-soft hover:text-main"}`
               }
             >
               {link.label}

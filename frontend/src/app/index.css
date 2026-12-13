@@ -5,12 +5,35 @@
 @theme inline {
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-accent: var(--accent);
   --color-page: var(--page);
   --color-surface: var(--surface);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-soft: var(--surface-elevated);
   --color-main: var(--text);
+  --color-secondary: var(--text-secondary);
+  --color-muted: var(--text-muted);
   --color-border: var(--border);
   --shadow-soft: var(--shadow-card);
+  --shadow-popover: var(--shadow-popover-value);
+
+  --color-orange-500: var(--primary);
+  --color-orange-600: var(--primary-hover);
+  --color-amber-400: var(--accent);
+  --color-amber-500: var(--accent);
+  --color-amber-600: var(--accent);
+
+  --color-blue-soft: var(--info-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-button: var(--danger-button);
+  --color-danger-hover: var(--danger-hover);
 }
 
 :root {
@@ -33,9 +56,17 @@
   --text-secondary: #475569;
   --text-muted: #64748b;
   --border: #e2e8f0;
-  --glow: rgb(249 115 22 / 12%);
+  --info-soft: rgb(59 130 246 / 12%);
+  --success: #15803d;
+  --success-soft: rgb(34 197 94 / 12%);
+  --warning: #b45309;
+  --warning-soft: rgb(245 158 11 / 15%);
+  --danger: #b91c1c;
+  --danger-soft: rgb(239 68 68 / 12%);
+  --danger-button: #dc2626;
+  --danger-hover: #b91c1c;
   --shadow-card: 0 1px 3px rgb(15 23 42 / 5%), 0 10px 30px rgb(15 23 42 / 6%);
-  --shadow-popover: 0 16px 40px rgb(15 23 42 / 12%), 0 2px 8px rgb(15 23 42 / 6%);
+  --shadow-popover-value: 0 16px 40px rgb(15 23 42 / 12%), 0 2px 8px rgb(15 23 42 / 6%);
 }
 
 :root.dark,
@@ -54,9 +85,17 @@
   --text-secondary: #94a3b8;
   --text-muted: #64748b;
   --border: #1e293b;
-  --glow: rgb(249 115 22 / 18%);
+  --info-soft: rgb(59 130 246 / 16%);
+  --success: #4ade80;
+  --success-soft: rgb(34 197 94 / 16%);
+  --warning: #fbbf24;
+  --warning-soft: rgb(245 158 11 / 16%);
+  --danger: #f87171;
+  --danger-soft: rgb(239 68 68 / 16%);
+  --danger-button: #b91c1c;
+  --danger-hover: #dc2626;
   --shadow-card: 0 1px 2px rgb(0 0 0 / 25%), 0 20px 50px rgb(0 0 0 / 45%);
-  --shadow-popover: 0 16px 40px rgb(0 0 0 / 45%), 0 2px 8px rgb(0 0 0 / 25%);
+  --shadow-popover-value: 0 16px 40px rgb(0 0 0 / 45%), 0 2px 8px rgb(0 0 0 / 25%);
 }
 
 * {

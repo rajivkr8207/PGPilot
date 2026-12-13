@@ -153,13 +153,13 @@ export default function RoomBedBoard() {
 
         <div className="flex items-center gap-3 text-xs text-[var(--text-secondary)]">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> Vacant
+            <span className="h-2.5 w-2.5 rounded-sm bg-success" /> Vacant
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-amber-500" /> Partial
+            <span className="h-2.5 w-2.5 rounded-sm bg-warning" /> Partial
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-rose-500" /> Full
+            <span className="h-2.5 w-2.5 rounded-sm bg-danger" /> Full
           </span>
         </div>
       </div>
@@ -167,7 +167,7 @@ export default function RoomBedBoard() {
       {error && (
         <div
           role="alert"
-          className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600 dark:text-red-400"
+          className="mb-4 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger"
         >
           {error}
         </div>
@@ -223,10 +223,10 @@ export default function RoomBedBoard() {
                       const isFull = occ >= cap || bed.status === 'occupied';
                       const isPartial = occ > 0 && occ < cap;
                       const slotTone = isFull
-                        ? 'border-rose-500/40 bg-rose-500/10'
+                        ? 'border-danger/40 bg-danger-soft'
                         : isPartial
-                          ? 'border-amber-500/40 bg-amber-500/10'
-                          : 'border-emerald-500/40 bg-emerald-500/10';
+                          ? 'border-warning/40 bg-warning-soft'
+                          : 'border-success/40 bg-success-soft';
 
                       return (
                         <div key={bed._id} className={`rounded-lg border p-2.5 text-xs ${slotTone}`}>
@@ -246,7 +246,7 @@ export default function RoomBedBoard() {
                 </div>
 
                 {room.nextVacancyDate && (
-                  <div className="mt-3 flex items-center gap-1.5 rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-600 dark:text-amber-400">
+                  <div className="mt-3 flex items-center gap-1.5 rounded-lg bg-warning-soft px-2.5 py-1.5 text-xs text-warning">
                     <CalendarClock className="h-3.5 w-3.5 shrink-0" />
                     <span>
                       Upcoming vacancy:{' '}

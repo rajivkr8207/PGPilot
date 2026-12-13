@@ -3,7 +3,7 @@ import { LoaderCircle } from "lucide-react";
 const variants = {
   primary: "bg-primary text-white hover:bg-[var(--primary-hover)] focus-visible:ring-primary",
   secondary: "border border-border bg-surface text-main hover:bg-surface-soft focus-visible:ring-primary",
-  danger: "bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-500",
+  danger: "bg-danger-button text-white hover:bg-danger-hover focus-visible:ring-danger",
   ghost: "bg-transparent text-main hover:bg-surface-soft focus-visible:ring-primary",
 };
 

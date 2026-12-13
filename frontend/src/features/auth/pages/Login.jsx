@@ -52,17 +52,17 @@ export default function Login() {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12 text-slate-900 transition-colors duration-200 dark:bg-slate-950 dark:text-slate-50">
+    <div className="relative flex min-h-screen items-center justify-center bg-page px-4 py-12 text-main transition-colors duration-200">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-96 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-orange-500/15 via-amber-400/5 to-transparent dark:from-orange-500/20 dark:via-amber-500/5 dark:to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-96 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-primary/15 via-accent/5 to-transparent"
       />
 
-      <div className="relative w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-900/5 sm:p-8 dark:border-slate-800 dark:bg-slate-900/80 dark:shadow-2xl dark:shadow-black/40">
+      <div className="relative w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-xl shadow-black/5 sm:p-8 dark:shadow-2xl dark:shadow-black/40">
         <div className="mb-6 text-center">
           <Link
             to="/"
-            className="mx-auto inline-flex items-center gap-2 text-slate-900 dark:text-white"
+            className="mx-auto inline-flex items-center gap-2 text-main"
           >
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-amber-400 text-white shadow-sm shadow-orange-500/30">
               <Sparkles className="h-4 w-4" />
@@ -70,10 +70,10 @@ export default function Login() {
             <span className="text-xl font-bold tracking-tight">NovaUI</span>
           </Link>
 
-          <h1 className="mt-4 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <h1 className="mt-4 text-2xl font-bold tracking-tight text-main">
             Welcome back
           </h1>
-          <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1.5 text-sm text-muted">
             Sign in with your username, email, or phone number
           </p>
         </div>
@@ -81,7 +81,7 @@ export default function Login() {
         {error && (
           <div
             role="alert"
-            className="mb-5 rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs font-medium text-red-600 dark:text-red-400"
+            className="mb-5 rounded-lg border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-xs font-medium text-danger"
           >
             {error}
           </div>
@@ -131,7 +131,7 @@ export default function Login() {
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
-              className="absolute right-3 top-[38px] text-slate-400 transition-colors hover:text-slate-600 dark:hover:text-slate-200"
+              className="absolute right-3 top-[38px] text-secondary transition-colors hover:text-main"
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
@@ -151,7 +151,7 @@ export default function Login() {
         <div className="mt-6 text-center">
           <Link
             to="/"
-            className="text-xs font-medium text-slate-500 transition-colors hover:text-orange-600 dark:text-slate-400 dark:hover:text-amber-400"
+            className="text-xs font-medium text-muted transition-colors hover:text-primary"
           >
             &larr; Back to home
           </Link>
