@@ -65,6 +65,9 @@ Is document me `PRD.md`, `TechStack.md`, aur `Rules.md` ke hisab se backend ke p
 - **Abhi kya thik kiya:**
   - Broken spread ko `{ $inc: { sessionVersion: 1 } }` se fix kiya taaki account block/deactivate hote hi active tokens revoke ho jayein.
   - `GET /api/v1/users` (`getUsersService` + `getUsersQueryValidation`) add kiya jisse `SUPER_ADMIN` role/status/search ke hisab se users dekh sakta hai aur `PG_OWNER` managers dekh sakta hai.
+  - `sessionVersion` ko User schema aur signed access-token claim se wire karke middleware me persisted value verify ki; logout, password change, aur account-status change ab existing access tokens bhi revoke karte hain.
+  - Owner ke `GET /api/v1/users` results ko us owner ke `ManagerAssignment` records tak scope kiya, taaki doosre owners ke manager accounts expose na hon.
+  - Tenant check-in controller se request-body logging hata di, taaki credentials aur tenant details logs me na likhe jayen.
 
 ---
 

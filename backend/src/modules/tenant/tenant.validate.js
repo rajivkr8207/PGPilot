@@ -103,11 +103,7 @@ export const updateTenantValidator = [
 export const transferTenantValidator = [
   param('id').isMongoId().withMessage('Invalid tenant ID'),
   body('bedId').isMongoId().withMessage('Invalid destination bed ID'),
-  body('transferDate')
-    .optional()
-    .isISO8601()
-    .withMessage('Transfer date must be valid')
-    .toDate(),
+  body('transferDate').optional().isISO8601().withMessage('Transfer date must be valid').toDate(),
   body('monthlyRent')
     .optional()
     .isFloat({ min: 1 })

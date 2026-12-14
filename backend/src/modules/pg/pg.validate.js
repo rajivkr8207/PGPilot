@@ -55,7 +55,11 @@ export const createPgValidator = [
     .withMessage('Pincode is required')
     .matches(/^\d{6}$/)
     .withMessage('Pincode must be a 6-digit number'),
-  body('address.googleMapLink').optional({ values: 'falsy' }).trim().isURL().withMessage('Invalid map link'),
+  body('address.googleMapLink')
+    .optional({ values: 'falsy' })
+    .trim()
+    .isURL()
+    .withMessage('Invalid map link'),
 
   body('ownerBankDetails').optional().isObject().withMessage('Bank details must be an object'),
   body('ownerBankDetails.accountHolderName').optional().trim().isLength({ max: 100 }),
@@ -64,7 +68,12 @@ export const createPgValidator = [
   body('ownerBankDetails.upiId').optional({ values: 'falsy' }).trim().isLength({ max: 100 }),
 
   body('amenities').optional().isArray().withMessage('Amenities must be an array'),
-  body('amenities.*').optional().isString().trim().notEmpty().withMessage('Amenity cannot be empty'),
+  body('amenities.*')
+    .optional()
+    .isString()
+    .trim()
+    .notEmpty()
+    .withMessage('Amenity cannot be empty'),
 
   body('rules').optional().isArray().withMessage('Rules must be an array'),
   body('rules.*').optional().isString().trim().notEmpty().withMessage('Rule cannot be empty'),
@@ -98,10 +107,7 @@ export const updatePgValidator = [
     .isLength({ max: 1000 })
     .withMessage('Description cannot exceed 1000 characters'),
 
-  body('pgType')
-    .optional()
-    .isIn(PG_TYPES)
-    .withMessage('PG type must be BOYS, GIRLS, or CO_LIVING'),
+  body('pgType').optional().isIn(PG_TYPES).withMessage('PG type must be BOYS, GIRLS, or CO_LIVING'),
 
   body('contactNumber')
     .optional()
@@ -127,8 +133,16 @@ export const updatePgValidator = [
   body('address.area').optional().trim().isLength({ max: 100 }),
   body('address.city').optional().trim().notEmpty().isLength({ max: 100 }),
   body('address.state').optional().trim().notEmpty().isLength({ max: 100 }),
-  body('address.pincode').optional().trim().matches(/^\d{6}$/).withMessage('Pincode must be a 6-digit number'),
-  body('address.googleMapLink').optional({ values: 'falsy' }).trim().isURL().withMessage('Invalid map link'),
+  body('address.pincode')
+    .optional()
+    .trim()
+    .matches(/^\d{6}$/)
+    .withMessage('Pincode must be a 6-digit number'),
+  body('address.googleMapLink')
+    .optional({ values: 'falsy' })
+    .trim()
+    .isURL()
+    .withMessage('Invalid map link'),
 
   body('ownerBankDetails').optional().isObject().withMessage('Bank details must be an object'),
   body('ownerBankDetails.accountHolderName').optional().trim().isLength({ max: 100 }),
@@ -137,7 +151,12 @@ export const updatePgValidator = [
   body('ownerBankDetails.upiId').optional({ values: 'falsy' }).trim().isLength({ max: 100 }),
 
   body('amenities').optional().isArray().withMessage('Amenities must be an array'),
-  body('amenities.*').optional().isString().trim().notEmpty().withMessage('Amenity cannot be empty'),
+  body('amenities.*')
+    .optional()
+    .isString()
+    .trim()
+    .notEmpty()
+    .withMessage('Amenity cannot be empty'),
 
   body('rules').optional().isArray().withMessage('Rules must be an array'),
   body('rules.*').optional().isString().trim().notEmpty().withMessage('Rule cannot be empty'),

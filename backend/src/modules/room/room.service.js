@@ -48,10 +48,7 @@ const assertRoomStatusCanBeSet = async (room, status) => {
   if (status === 'inactive' || status === 'maintenance') {
     const hasOccupants = await Bed.exists({ roomId: room._id, occupiedCount: { $gt: 0 } });
     if (hasOccupants) {
-      throw new ApiError(
-        409,
-        `Cannot mark a room as ${status} while beds have occupants`,
-      );
+      throw new ApiError(409, `Cannot mark a room as ${status} while beds have occupants`);
     }
   }
 };

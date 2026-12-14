@@ -6,6 +6,7 @@ import Config from '../../config/config.js';
 import { ROLES, ROLE_VALUES } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { UploadImageToImageKit } from '../../services/image.service.js';
+import ManagerAssignment from '../managerAssignment/managerAssignment.model.js';
 
 const sanitizeUser = (userDoc) => {
   const userObj = typeof userDoc.toObject === 'function' ? userDoc.toObject() : { ...userDoc };
@@ -113,6 +114,10 @@ export const getUsersService = async (requester, query = {}) => {
     }
   } else if (requester?.role === ROLES.PG_OWNER) {
     filter.role = ROLES.PG_MANAGER;
+    const assignments = await ManagerAssignment.find({
+      assignedBy: requester._id,
+    }).select('managerId');
+    filter._id = { $in: assignments.map(({ managerId }) => managerId) };
   } else {
     throw new ApiError(403, 'Access denied');
   }
@@ -157,7 +162,7 @@ export const loginUser = async ({ identifier, password }) => {
             .trim(),
         };
 
-  const user = await User.findOne(filter).select('+password');
+  const user = await User.findOne(filter).select('+password +sessionVersion');
   if (!user) {
     throw new ApiError(401, 'Invalid credentials');
   }
@@ -205,6 +210,7 @@ export const getUserProfile = async (userId) => {
 export const logoutUser = async (userId) => {
   const user = await User.findByIdAndUpdate(userId, {
     $set: { refreshTokenHash: null },
+    $inc: { sessionVersion: 1 },
   });
 
   if (!user) {
@@ -234,7 +240,7 @@ export const refreshAccessToken = async (incomingRefreshToken) => {
   }
 
   const user = await User.findById(decoded._id || decoded.id).select(
-    '+refreshTokenHash',
+    '+refreshTokenHash +sessionVersion',
   );
   if (!user) {
     throw new ApiError(401, 'Invalid refresh token');
@@ -270,7 +276,7 @@ export const refreshAccessToken = async (incomingRefreshToken) => {
 };
 
 export const changeUserPassword = async (userId, { currentPassword, newPassword }) => {
-  const user = await User.findById(userId).select('+password');
+  const user = await User.findById(userId).select('+password +sessionVersion');
   if (!user) {
     throw new ApiError(404, 'User not found');
   }
@@ -290,6 +296,7 @@ export const changeUserPassword = async (userId, { currentPassword, newPassword 
 
   user.password = newPassword;
   user.refreshTokenHash = null;
+  user.sessionVersion = (user.sessionVersion || 0) + 1;
   await user.save();
 
   return null;

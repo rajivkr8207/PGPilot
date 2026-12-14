@@ -94,6 +94,12 @@ const userSchema = new mongoose.Schema(
       default: false,
     },
 
+    sessionVersion: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
+
     isEmailVerified: {
       type: Boolean,
       default: false,
@@ -114,7 +120,6 @@ const userSchema = new mongoose.Schema(
       default: null,
       select: false,
     },
-
   },
   {
     timestamps: true,
@@ -143,6 +148,7 @@ userSchema.methods.generateAccessToken = function () {
       id: this._id,
       role: this.role,
       email: this.email,
+      tokenVersion: this.sessionVersion,
     },
     Config.jwt_access_secret,
     { expiresIn: Config.jwt_access_expires_in || '15m' },

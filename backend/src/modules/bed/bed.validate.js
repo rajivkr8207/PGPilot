@@ -66,10 +66,7 @@ export const bedIdValidator = [param('id').isMongoId().withMessage('Invalid bed 
 export const getBedsQueryValidator = [
   query('pgId').optional().isMongoId().withMessage('Invalid PG ID'),
   query('roomId').optional().isMongoId().withMessage('Invalid room ID'),
-  query('status')
-    .optional()
-    .isIn(BED_STATUSES)
-    .withMessage('Invalid bed status'),
+  query('status').optional().isIn(BED_STATUSES).withMessage('Invalid bed status'),
   query('page').optional().isInt({ min: 1 }).withMessage('Page must be positive').toInt(),
   query('limit')
     .optional()

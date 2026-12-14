@@ -18,7 +18,7 @@ const populateTenant = (query) =>
     .populate('bedId', 'bedNumber bedType capacity occupiedCount monthlyRent status')
     .populate('assignmentHistory.pgId', 'name pgCode')
     .populate('assignmentHistory.roomId', 'roomNumber floorNumber')
-    .populate('assignmentHistory.bedId', 'bedNumber bedType monthlyRent')
+    .populate('assignmentHistory.bedId', 'bedNumber bedType monthlyRent');
 
 const getAssignedOwnerIds = async (managerId) => {
   const assignments = await ManagerAssignment.find({
@@ -138,8 +138,7 @@ export const createTenantService = async (requester, payload) => {
 
     reservedBed = await reserveBedSlot(bed._id, room._id);
     const generatedCode =
-      payload.tenantCode?.trim() ||
-      `TNT-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+      payload.tenantCode?.trim() || `TNT-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 
     const tenant = await Tenant.create({
       ownerId: room.ownerId,
@@ -162,10 +161,10 @@ export const createTenantService = async (requester, payload) => {
     return populateTenant(Tenant.findById(tenant._id));
   } catch (error) {
     if (reservedBed) {
-      await releaseBedSlot(reservedBed._id, reservedBed.roomId).catch(() => { });
+      await releaseBedSlot(reservedBed._id, reservedBed.roomId).catch(() => {});
     }
     if (createdNewUser) {
-      await User.findByIdAndDelete(createdNewUser._id).catch(() => { });
+      await User.findByIdAndDelete(createdNewUser._id).catch(() => {});
     }
     if (error?.code === 11000) throw new ApiError(409, 'Tenant account is already assigned');
     throw error;
@@ -289,9 +288,9 @@ export const updateTenantService = async (tenantId, requester, payload) => {
     await tenant.save();
   } catch (error) {
     if (bedAction === 'released') {
-      await reserveBedSlot(tenant.bedId, tenant.roomId).catch(() => { });
+      await reserveBedSlot(tenant.bedId, tenant.roomId).catch(() => {});
     } else if (bedAction === 'reserved') {
-      await releaseBedSlot(tenant.bedId, tenant.roomId).catch(() => { });
+      await releaseBedSlot(tenant.bedId, tenant.roomId).catch(() => {});
     }
     throw error;
   }
@@ -337,7 +336,7 @@ export const transferTenantService = async (tenantId, requester, payload) => {
   try {
     await releaseBedSlot(tenant.bedId, tenant.roomId);
   } catch (error) {
-    await releaseBedSlot(reservedBed._id, destinationRoom._id).catch(() => { });
+    await releaseBedSlot(reservedBed._id, destinationRoom._id).catch(() => {});
     throw error;
   }
 

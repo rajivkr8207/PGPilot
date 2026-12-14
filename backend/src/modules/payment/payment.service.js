@@ -31,7 +31,10 @@ const razorPaycreateOrder = async (payload) => {
   });
   const data = await response.json();
   if (!response.ok) {
-    throw new ApiError(response.status, data?.error?.description || 'Failed to create Razorpay order');
+    throw new ApiError(
+      response.status,
+      data?.error?.description || 'Failed to create Razorpay order',
+    );
   }
   return data;
 };
@@ -42,11 +45,15 @@ const razorPayfetchPayment = async (paymentId) => {
   const response = await globalThis.fetch(
     `https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`,
     {
-    headers: { Authorization: `Basic ${auth}` },
-  });
+      headers: { Authorization: `Basic ${auth}` },
+    },
+  );
   const data = await response.json();
   if (!response.ok) {
-    throw new ApiError(response.status, data?.error?.description || 'Failed to fetch Razorpay payment');
+    throw new ApiError(
+      response.status,
+      data?.error?.description || 'Failed to fetch Razorpay payment',
+    );
   }
   return data;
 };
@@ -246,7 +253,9 @@ export const createPaymentService = async (requester, payload) => {
   }
   try {
     return await runInTransaction(async (session) => {
-      const tenant = await Tenant.findById(payload.tenantId).select('ownerId pgId').session(session);
+      const tenant = await Tenant.findById(payload.tenantId)
+        .select('ownerId pgId')
+        .session(session);
       if (!tenant) {
         throw new ApiError(404, 'Tenant not found');
       }
@@ -268,12 +277,7 @@ export const createPaymentService = async (requester, payload) => {
             'Electricity bill payments must use the electricity payment type',
           );
         }
-        await validateLinkedElectricBill(
-          payload.electricBillId,
-          payload.tenantId,
-          amount,
-          session,
-        );
+        await validateLinkedElectricBill(payload.electricBillId, payload.tenantId, amount, session);
       }
 
       if (payload.transactionId) {

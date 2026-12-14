@@ -3,11 +3,7 @@ import { body, param, query } from 'express-validator';
 const ROOM_STATUSES = ['active', 'inactive', 'maintenance'];
 
 export const createRoomValidator = [
-  body('pgId')
-    .notEmpty()
-    .withMessage('PG ID is required')
-    .isMongoId()
-    .withMessage('Invalid PG ID'),
+  body('pgId').notEmpty().withMessage('PG ID is required').isMongoId().withMessage('Invalid PG ID'),
 
   body('roomNumber')
     .trim()
