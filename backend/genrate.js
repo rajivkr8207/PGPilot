@@ -15,4 +15,4 @@ function createModule(name) {
   });
 }
 
-createModule('pg');
+createModule('notification');
