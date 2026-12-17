@@ -6,6 +6,7 @@ import Tenant from '../tenant/tenant.model.js';
 import ManagerAssignment from '../managerAssignment/managerAssignment.model.js';
 import { ROLES } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
+import { createBillNotification } from '../notification/notification.service.js';
 
 const populateBill = (query) => {
   let populated = query
@@ -94,7 +95,10 @@ export const createElectricBillService = async (requester, payload) => {
     throw new ApiError(409, 'An electricity bill already exists for this room and billing period');
 
   const totalAmount = Number((unitsConsumed * Number(payload.ratePerUnit)).toFixed(2));
-  return ElectricityBill.create({
+  const tenant = totalAmount > 0 ? await Tenant.findById(tenantId).select('userId') : null;
+  if (totalAmount > 0 && !tenant) throw new ApiError(404, 'Tenant not found');
+
+  const bill = await ElectricityBill.create({
     ownerId: reading.ownerId,
     pgId: reading.pgId,
     roomId: reading.roomId,
@@ -110,6 +114,21 @@ export const createElectricBillService = async (requester, payload) => {
     paidAt: totalAmount === 0 ? new Date() : null,
     notes: payload.notes,
   });
+
+  if (totalAmount > 0) {
+    await createBillNotification({
+      userId: tenant.userId,
+      tenantId,
+      billType: 'electricity',
+      billId: bill._id,
+      amount: bill.totalAmount,
+      billingMonth: bill.billingMonth,
+      billingYear: bill.billingYear,
+      dueDate: bill.dueDate,
+    });
+  }
+
+  return bill;
 };
 
 export const getElectricBillsService = async (requester, query = {}) => {

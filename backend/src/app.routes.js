@@ -12,6 +12,7 @@ import electricBillRoute from './modules/electricBill/electricBill.route.js';
 import paymentRoute from './modules/payment/payment.route.js';
 import complaintRoute from './modules/Complaint/Complaint.route.js';
 import foodMenuRoute from './modules/foodMenu/foodMenu.route.js';
+import notificationRoute from './modules/notification/notification.route.js';
 
 const AllRoutes = express.Router();
 
@@ -28,5 +29,6 @@ AllRoutes.use('/electric-bills', electricBillRoute);
 AllRoutes.use('/payments', paymentRoute);
 AllRoutes.use('/complaints', complaintRoute);
 AllRoutes.use('/food-menus', foodMenuRoute);
+AllRoutes.use('/notifications', notificationRoute);
 
 export { AllRoutes };

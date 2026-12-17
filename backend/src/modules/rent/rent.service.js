@@ -6,6 +6,7 @@ import Payment from '../payment/payment.model.js';
 import ManagerAssignment from '../managerAssignment/managerAssignment.model.js';
 import { ROLES } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
+import { createBillNotification } from '../notification/notification.service.js';
 
 const EDITABLE_RENT_FIELDS = ['rentAmount', 'dueDate', 'notes'];
 
@@ -92,7 +93,7 @@ export const createRentService = async (requester, payload) => {
     throw new ApiError(400, 'Rent payments must be recorded through the payment endpoint');
   }
 
-  return Rent.create({
+  const rent = await Rent.create({
     ownerId: room.ownerId,
     pgId: room.pgId,
     roomId: room._id,
@@ -106,6 +107,19 @@ export const createRentService = async (requester, payload) => {
     notes: payload.notes,
     paidAt: null,
   });
+
+  await createBillNotification({
+    userId: tenant.userId,
+    tenantId: tenant._id,
+    billType: 'rent',
+    billId: rent._id,
+    amount: rent.rentAmount,
+    billingMonth: rent.billingMonth,
+    billingYear: rent.billingYear,
+    dueDate: rent.dueDate,
+  });
+
+  return rent;
 };
 
 export const getRentsService = async (requester, query = {}) => {
